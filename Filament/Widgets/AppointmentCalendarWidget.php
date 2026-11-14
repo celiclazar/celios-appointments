@@ -22,6 +22,7 @@ use Modules\Appointments\Filament\Resources\Appointments\AppointmentResource;
 use Modules\Appointments\Models\Appointment;
 use Modules\Appointments\Models\AppointmentCalendarConnection;
 use Modules\Appointments\Models\AppointmentType;
+use Celios\Core\Filament\Traits\HasWidgetToggle;
 use Saade\FilamentFullCalendar\Data\EventClickInfo;
 use Saade\FilamentFullCalendar\Data\EventData;
 use Saade\FilamentFullCalendar\Data\EventDropInfo;
@@ -33,6 +34,10 @@ use Saade\FilamentFullCalendar\Widgets\FullCalendarWidget;
 
 class AppointmentCalendarWidget extends FullCalendarWidget
 {
+    use HasWidgetToggle;
+
+    public const MODULE_KEY = 'appointments';
+
     public Model | string | null $model = Appointment::class;
 
     protected ?string $startAttribute = 'start_at';
