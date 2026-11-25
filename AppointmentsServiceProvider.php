@@ -40,6 +40,8 @@ class AppointmentsServiceProvider extends ServiceProvider
             $this->publishes([
                 __DIR__ . '/Config/appointments.php' => config_path('appointments.php'),
             ], 'appointments-config');
+
+            $this->registerAssets();
         }
 
         $this->loadMigrationsFrom(__DIR__ . '/Database/Migrations');
@@ -66,5 +68,24 @@ class AppointmentsServiceProvider extends ServiceProvider
 
         \Illuminate\Support\Facades\Gate::policy(\Modules\Appointments\Models\Appointment::class, \Modules\Appointments\Policies\AppointmentPolicy::class);
         \Illuminate\Support\Facades\Gate::policy(\Modules\Appointments\Models\AppointmentType::class, \Modules\Appointments\Policies\AppointmentTypePolicy::class);
+    }
+
+    protected function registerAssets(): void
+    {
+        if (! class_exists(\Celios\Core\Support\Assets\CeliosAssets::class) || ! $this->app->bound(\Celios\Core\Support\Assets\CeliosAssets::class)) {
+            return;
+        }
+
+        $assets = $this->app->make(\Celios\Core\Support\Assets\CeliosAssets::class);
+
+        if ($css = \Celios\Core\Support\Assets\CeliosAssets::vendorPath('saade/filament-fullcalendar', 'resources/css/filament-fullcalendar.css')) {
+            $assets->adminStyle($css, 15);
+        }
+
+        if ($views = \Celios\Core\Support\Assets\CeliosAssets::vendorPath('saade/filament-fullcalendar', 'resources/views/**/*.blade.php')) {
+            $assets->adminSource($views);
+        }
+
+        $assets->adminStyle(__DIR__ . '/Resources/css/appointments-admin.css', 110);
     }
 }

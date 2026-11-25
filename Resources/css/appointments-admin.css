@@ -1,0 +1,137 @@
+/*
+ * Celios Appointments - FullCalendar Admin Theme Polish
+ * Loaded after celios-admin.css (priority 110) via `php artisan celios:assets`.
+ * Restores crisp grid lines, surface separation, active toolbar state, and
+ * dark/light contrast overridden by global utility resets.
+ */
+
+/* 1. Calendar surface & outer container */
+.fi-fc {
+    border-radius: 0.75rem;
+}
+
+.fi-fc .fi-fc-view {
+    border-radius: 0.75rem !important;
+}
+
+/* Dark themes (Modern Builder, Midnight Obsidian, etc.): distinct recessed canvas */
+html.dark .fi-fc,
+html.dark .fi-fc > div,
+html.dark .fi-fc .bg-white,
+[data-admin-theme="midnight"] .fi-fc,
+[data-admin-theme="midnight"] .fi-fc > div,
+[data-admin-theme="midnight"] .fi-fc .bg-white,
+[data-admin-theme="obsidian"] .fi-fc,
+[data-admin-theme="obsidian"] .fi-fc > div,
+[data-admin-theme="obsidian"] .fi-fc .bg-white {
+    background-color: var(--brand-surface-low, #121215) !important;
+}
+
+/* Slightly elevated sticky day header bar in dark mode */
+html.dark .fi-fc thead,
+html.dark .fi-fc thead .bg-white,
+html.dark .fi-fc .fc-col-header-cell,
+[data-admin-theme="midnight"] .fi-fc thead,
+[data-admin-theme="midnight"] .fi-fc thead .bg-white,
+[data-admin-theme="midnight"] .fi-fc .fc-col-header-cell,
+[data-admin-theme="obsidian"] .fi-fc thead,
+[data-admin-theme="obsidian"] .fi-fc thead .bg-white,
+[data-admin-theme="obsidian"] .fi-fc .fc-col-header-cell {
+    background-color: var(--brand-surface-card, #27272a) !important;
+}
+
+/* 2. Restore visible grid lines (overridden by global .border-gray-100/.border-gray-200 !important) */
+html.dark .fi-fc .fi-fc-view,
+html.dark .fi-fc .border-gray-200,
+[data-admin-theme="midnight"] .fi-fc .fi-fc-view,
+[data-admin-theme="midnight"] .fi-fc .border-gray-200,
+[data-admin-theme="obsidian"] .fi-fc .fi-fc-view,
+[data-admin-theme="obsidian"] .fi-fc .border-gray-200 {
+    border-color: rgba(255, 255, 255, 0.12) !important;
+}
+
+html.dark .fi-fc .border-gray-100,
+[data-admin-theme="midnight"] .fi-fc .border-gray-100,
+[data-admin-theme="obsidian"] .fi-fc .border-gray-100 {
+    border-color: rgba(255, 255, 255, 0.08) !important;
+}
+
+html.dark .fi-fc .border-gray-100.border-dotted,
+[data-admin-theme="midnight"] .fi-fc .border-gray-100.border-dotted,
+[data-admin-theme="obsidian"] .fi-fc .border-gray-100.border-dotted {
+    border-color: rgba(255, 255, 255, 0.05) !important;
+}
+
+html.dark .fi-fc .border-gray-300,
+[data-admin-theme="midnight"] .fi-fc .border-gray-300,
+[data-admin-theme="obsidian"] .fi-fc .border-gray-300 {
+    border-color: rgba(255, 255, 255, 0.16) !important;
+}
+
+/* Light themes: clean, crisp grid lines */
+html:not(.dark) .fi-fc,
+html:not(.dark) .fi-fc > div {
+    background-color: var(--brand-surface-card, #ffffff) !important;
+}
+
+html:not(.dark) .fi-fc .fi-fc-view,
+html:not(.dark) .fi-fc .border-gray-200 {
+    border-color: color-mix(in srgb, var(--brand-outline, #cbd5e1) 70%, transparent) !important;
+}
+
+html:not(.dark) .fi-fc .border-gray-100 {
+    border-color: color-mix(in srgb, var(--brand-outline, #cbd5e1) 45%, transparent) !important;
+}
+
+html:not(.dark) .fi-fc .border-gray-100.border-dotted {
+    border-color: color-mix(in srgb, var(--brand-outline, #cbd5e1) 30%, transparent) !important;
+}
+
+html:not(.dark) .fi-fc .border-gray-300 {
+    border-color: var(--brand-outline, #cbd5e1) !important;
+}
+
+/* 3. Time labels & today badge contrast */
+.fi-fc .text-xs {
+    font-variant-numeric: tabular-nums;
+}
+
+.fi-fc .bg-primary-600,
+.fi-fc .bg-primary-600 span {
+    color: #ffffff !important;
+}
+
+/* 4. Toolbar polish & clear active view state (Month / Week / Day / List) */
+.fi-fc-toolbar .fi-fc-toolbar-heading {
+    color: var(--brand-on-surface) !important;
+    letter-spacing: -0.01em;
+}
+
+.fi-fc-toolbar .fi-fc-tool.fi-active {
+    background-color: color-mix(in srgb, var(--brand-primary) 16%, transparent) !important;
+    color: var(--brand-primary) !important;
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--brand-primary) 45%, transparent) !important;
+}
+
+html.dark .fi-fc-toolbar .fi-fc-tool.fi-active,
+[data-admin-theme="midnight"] .fi-fc-toolbar .fi-fc-tool.fi-active,
+[data-admin-theme="obsidian"] .fi-fc-toolbar .fi-fc-tool.fi-active {
+    background-color: color-mix(in srgb, var(--brand-primary) 22%, transparent) !important;
+    color: var(--brand-primary-hover, var(--brand-primary)) !important;
+}
+
+.fi-fc-toolbar .fi-fc-tool.fi-active span,
+.fi-fc-toolbar .fi-fc-tool.fi-active svg {
+    color: inherit !important;
+    font-weight: 600 !important;
+}
+
+/* 5. Sleek scrollbars inside calendar scroll containers */
+.fi-fc * {
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in srgb, var(--brand-outline, #52525b) 65%, transparent) transparent;
+}
+
+html.dark .fi-fc * {
+    scrollbar-color: rgba(255, 255, 255, 0.18) transparent;
+}
