@@ -22,6 +22,7 @@ use Modules\Appointments\Filament\Resources\Appointments\AppointmentResource;
 use Modules\Appointments\Models\Appointment;
 use Modules\Appointments\Models\AppointmentCalendarConnection;
 use Modules\Appointments\Models\AppointmentType;
+use Modules\Appointments\Services\CalendarSyncManager;
 use Celios\Core\Filament\Traits\HasWidgetToggle;
 use Saade\FilamentFullCalendar\Data\EventClickInfo;
 use Saade\FilamentFullCalendar\Data\EventData;
@@ -355,7 +356,16 @@ class AppointmentCalendarWidget extends FullCalendarWidget
             return true;
         }
 
-        return parent::onEventDrop($info);
+        $reverted = parent::onEventDrop($info);
+
+        if (! $reverted && ! $this->shouldConfirmEventChanges()) {
+            $record = $this->getEventRecord();
+            if ($record instanceof Appointment && $record->isConfirmed()) {
+                app(CalendarSyncManager::class)->syncAppointment($record);
+            }
+        }
+
+        return $reverted;
     }
 
     protected function onEventResize(EventResizeInfo $info): bool
@@ -364,6 +374,15 @@ class AppointmentCalendarWidget extends FullCalendarWidget
             return true;
         }
 
-        return parent::onEventResize($info);
+        $reverted = parent::onEventResize($info);
+
+        if (! $reverted && ! $this->shouldConfirmEventChanges()) {
+            $record = $this->getEventRecord();
+            if ($record instanceof Appointment && $record->isConfirmed()) {
+                app(CalendarSyncManager::class)->syncAppointment($record);
+            }
+        }
+
+        return $reverted;
     }
 }

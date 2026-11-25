@@ -4,8 +4,12 @@ namespace Modules\Appointments\Filament\Pages;
 
 use BackedEnum;
 use Celios\Core\Filament\Traits\HasModuleToggle;
+use Filament\Actions\Action;
+use Filament\Notifications\Notification;
 use Filament\Pages\Page;
+use Modules\Appointments\Drivers\GoogleCalendarDriver;
 use Modules\Appointments\Filament\Widgets\AppointmentCalendarWidget;
+use Modules\Appointments\Models\AppointmentCalendarConnection;
 
 class AppointmentCalendarPage extends Page
 {
@@ -18,6 +22,41 @@ class AppointmentCalendarPage extends Page
     protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-calendar-days';
 
     protected static ?int $navigationSort = 1;
+
+    public function mount(): void
+    {
+        $userId = auth()->id();
+        if (! $userId) {
+            return;
+        }
+
+        $connection = AppointmentCalendarConnection::where('user_id', $userId)
+            ->where('provider', 'google')
+            ->first();
+
+        if (! $connection) {
+            return;
+        }
+
+        if (! $connection->needsReauthorization() && $connection->isExpired()) {
+            app(GoogleCalendarDriver::class)->verifyConnection((int) $userId);
+            $connection->refresh();
+        }
+
+        if ($connection->needsReauthorization()) {
+            Notification::make()
+                ->title(__('appointments.google_reconnect_required'))
+                ->body(__('appointments.google_token_expired_notice'))
+                ->warning()
+                ->persistent()
+                ->actions([
+                    Action::make('reconnectGoogle')
+                        ->label(__('appointments.google_reconnect'))
+                        ->url(route('appointments.google.redirect')),
+                ])
+                ->send();
+        }
+    }
 
     public static function getNavigationGroup(): ?string
     {

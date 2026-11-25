@@ -92,19 +92,28 @@ class GoogleCalendarDriver implements CalendarDriverInterface
         $data = $response->json();
         $expiresIn = $data['expires_in'] ?? 3600;
 
+        $existing = AppointmentCalendarConnection::where('user_id', $userId)
+            ->where('provider', 'google')
+            ->first();
+
         $connection = AppointmentCalendarConnection::updateOrCreate(
             ['user_id' => $userId, 'provider' => 'google'],
             [
                 'access_token' => $data['access_token'],
-                'refresh_token' => $data['refresh_token'] ?? null,
+                'refresh_token' => $data['refresh_token'] ?? $existing?->refresh_token,
                 'token_expires_at' => Carbon::now()->addSeconds($expiresIn),
-                'calendar_id' => 'primary',
-                'sync_mode' => 'two_way',
+                'calendar_id' => $existing?->calendar_id ?: 'primary',
+                'sync_mode' => $existing?->sync_mode ?: 'two_way',
                 'last_synced_at' => Carbon::now(),
             ]
         );
 
         return $connection;
+    }
+
+    public function verifyConnection(int $userId): bool
+    {
+        return filled($this->getValidAccessToken($userId));
     }
 
     public function createEvent(Appointment $appointment): ?string
@@ -120,33 +129,20 @@ class GoogleCalendarDriver implements CalendarDriverInterface
         }
 
         $connection = AppointmentCalendarConnection::where('user_id', $hostId)->where('provider', 'google')->first();
+        if (! $connection) {
+            return null;
+        }
+
         $calendarId = urlencode($connection->calendar_id ?: 'primary');
-
-        $typeTitle = $appointment->appointmentType?->displayTitle() ?: 'Appointment';
-        $summary = "{$typeTitle} - {$appointment->customer_name}";
-        $description = "Appointment Reference: {$appointment->reference_code}\nCustomer: {$appointment->customer_name} ({$appointment->customer_email}, {$appointment->customer_phone})";
-
-        $payload = [
-            'summary' => $summary,
-            'description' => $description,
-            'start' => [
-                'dateTime' => $appointment->start_at->toRfc3339String(),
-            ],
-            'end' => [
-                'dateTime' => $appointment->end_at->toRfc3339String(),
-            ],
-            'attendees' => [
-                ['email' => $appointment->customer_email, 'displayName' => $appointment->customer_name],
-            ],
-        ];
-
-        $url = "https://www.googleapis.com/calendar/v3/calendars/{$calendarId}/events";
+        $payload = $this->buildEventPayload($appointment);
+        $baseUrl = "https://www.googleapis.com/calendar/v3/calendars/{$calendarId}/events";
+        $url = $baseUrl;
 
         if ($this->autoCreateMeet) {
             $url .= '?conferenceDataVersion=1';
             $payload['conferenceData'] = [
                 'createRequest' => [
-                    'requestId' => 'meet-' . $appointment->reference_code,
+                    'requestId' => 'meet-' . $appointment->reference_code . '-' . time(),
                     'conferenceSolutionKey' => ['type' => 'hangoutsMeet'],
                 ],
             ];
@@ -154,8 +150,30 @@ class GoogleCalendarDriver implements CalendarDriverInterface
 
         $response = Http::withToken($accessToken)->post($url, $payload);
 
+        if ($response->status() === 401) {
+            $refreshedToken = $this->getValidAccessToken($hostId, true);
+            if ($refreshedToken) {
+                $accessToken = $refreshedToken;
+                $response = Http::withToken($accessToken)->post($url, $payload);
+            }
+        }
+
+        // Fallback without conferenceData if Google rejects conference creation on this calendar
+        if (! $response->successful() && $this->autoCreateMeet && $response->status() === 400 && isset($payload['conferenceData'])) {
+            Log::warning('Google Calendar Meet conference creation rejected, retrying without conferenceData', [
+                'appointment_id' => $appointment->id,
+                'response' => $response->json(),
+            ]);
+            unset($payload['conferenceData']);
+            $response = Http::withToken($accessToken)->post($baseUrl, $payload);
+        }
+
         if (! $response->successful()) {
-            Log::error('Google Calendar event creation failed', ['response' => $response->json()]);
+            Log::error('Google Calendar event creation failed', [
+                'appointment_id' => $appointment->id,
+                'status' => $response->status(),
+                'response' => $response->json() ?? $response->body(),
+            ]);
             return null;
         }
 
@@ -167,11 +185,22 @@ class GoogleCalendarDriver implements CalendarDriverInterface
             'external_calendar_type' => 'google',
         ];
 
-        if (! empty($event['hangoutLink'])) {
-            $updates['meeting_url'] = $event['hangoutLink'];
+        $meetingUrl = $event['hangoutLink'] ?? null;
+        if (! $meetingUrl && ! empty($event['conferenceData']['entryPoints']) && is_array($event['conferenceData']['entryPoints'])) {
+            foreach ($event['conferenceData']['entryPoints'] as $entryPoint) {
+                if (($entryPoint['entryPointType'] ?? null) === 'video' && ! empty($entryPoint['uri'])) {
+                    $meetingUrl = $entryPoint['uri'];
+                    break;
+                }
+            }
+        }
+
+        if (! empty($meetingUrl)) {
+            $updates['meeting_url'] = $meetingUrl;
         }
 
         $appointment->updateQuietly($updates);
+        $this->touchLastSynced($connection, force: true);
 
         return $eventId;
     }
@@ -189,24 +218,46 @@ class GoogleCalendarDriver implements CalendarDriverInterface
         }
 
         $connection = AppointmentCalendarConnection::where('user_id', $hostId)->where('provider', 'google')->first();
+        if (! $connection) {
+            return false;
+        }
+
         $calendarId = urlencode($connection->calendar_id ?: 'primary');
         $eventId = urlencode($appointment->external_event_id);
+        $url = "https://www.googleapis.com/calendar/v3/calendars/{$calendarId}/events/{$eventId}";
+        $payload = $this->buildEventPayload($appointment);
 
-        $payload = [
-            'start' => [
-                'dateTime' => $appointment->start_at->toRfc3339String(),
-            ],
-            'end' => [
-                'dateTime' => $appointment->end_at->toRfc3339String(),
-            ],
-        ];
+        $response = Http::withToken($accessToken)->patch($url, $payload);
 
-        $response = Http::withToken($accessToken)->patch(
-            "https://www.googleapis.com/calendar/v3/calendars/{$calendarId}/events/{$eventId}",
-            $payload
-        );
+        if ($response->status() === 401) {
+            $refreshedToken = $this->getValidAccessToken($hostId, true);
+            if ($refreshedToken) {
+                $response = Http::withToken($refreshedToken)->patch($url, $payload);
+            }
+        }
 
-        return $response->successful();
+        // If the event was removed directly in Google Calendar, recreate it so calendars stay in sync
+        if (in_array($response->status(), [404, 410], true)) {
+            $appointment->updateQuietly([
+                'external_event_id' => null,
+                'external_calendar_type' => null,
+            ]);
+
+            return filled($this->createEvent($appointment));
+        }
+
+        if (! $response->successful()) {
+            Log::error('Google Calendar event update failed', [
+                'appointment_id' => $appointment->id,
+                'status' => $response->status(),
+                'response' => $response->json() ?? $response->body(),
+            ]);
+            return false;
+        }
+
+        $this->touchLastSynced($connection, force: true);
+
+        return true;
     }
 
     public function deleteEvent(Appointment $appointment): bool
@@ -222,14 +273,44 @@ class GoogleCalendarDriver implements CalendarDriverInterface
         }
 
         $connection = AppointmentCalendarConnection::where('user_id', $hostId)->where('provider', 'google')->first();
+        if (! $connection) {
+            return false;
+        }
+
         $calendarId = urlencode($connection->calendar_id ?: 'primary');
         $eventId = urlencode($appointment->external_event_id);
+        $url = "https://www.googleapis.com/calendar/v3/calendars/{$calendarId}/events/{$eventId}";
 
-        $response = Http::withToken($accessToken)->delete(
-            "https://www.googleapis.com/calendar/v3/calendars/{$calendarId}/events/{$eventId}"
-        );
+        $response = Http::withToken($accessToken)->delete($url);
 
-        return $response->successful();
+        if ($response->status() === 401) {
+            $refreshedToken = $this->getValidAccessToken($hostId, true);
+            if ($refreshedToken) {
+                $response = Http::withToken($refreshedToken)->delete($url);
+            }
+        }
+
+        $deleted = $response->successful() || in_array($response->status(), [404, 410], true);
+
+        if (! $deleted) {
+            Log::warning('Google Calendar event deletion failed', [
+                'appointment_id' => $appointment->id,
+                'status' => $response->status(),
+                'response' => $response->json() ?? $response->body(),
+            ]);
+            return false;
+        }
+
+        if ($appointment->exists) {
+            $appointment->updateQuietly([
+                'external_event_id' => null,
+                'external_calendar_type' => null,
+            ]);
+        }
+
+        $this->touchLastSynced($connection, force: true);
+
+        return true;
     }
 
     public function getFreeBusy(int $userId, Carbon $start, Carbon $end): array
@@ -240,15 +321,31 @@ class GoogleCalendarDriver implements CalendarDriverInterface
         }
 
         $connection = AppointmentCalendarConnection::where('user_id', $userId)->where('provider', 'google')->first();
-        $calendarId = $connection->calendar_id ?: 'primary';
+        if (! $connection) {
+            return [];
+        }
 
-        $response = Http::withToken($accessToken)->post('https://www.googleapis.com/calendar/v3/freeBusy', [
+        $calendarId = $connection->calendar_id ?: 'primary';
+        $payload = [
             'timeMin' => $start->toRfc3339String(),
             'timeMax' => $end->toRfc3339String(),
             'items' => [['id' => $calendarId]],
-        ]);
+        ];
+
+        $response = Http::withToken($accessToken)->post('https://www.googleapis.com/calendar/v3/freeBusy', $payload);
+
+        if ($response->status() === 401) {
+            $refreshedToken = $this->getValidAccessToken($userId, true);
+            if ($refreshedToken) {
+                $response = Http::withToken($refreshedToken)->post('https://www.googleapis.com/calendar/v3/freeBusy', $payload);
+            }
+        }
 
         if (! $response->successful()) {
+            Log::warning("Failed to fetch Google Calendar freeBusy for user #{$userId}", [
+                'status' => $response->status(),
+                'response' => $response->json() ?? $response->body(),
+            ]);
             return [];
         }
 
@@ -274,22 +371,37 @@ class GoogleCalendarDriver implements CalendarDriverInterface
         }
 
         $calendarId = urlencode($connection->calendar_id ?: 'primary');
+        $query = [
+            'timeMin' => $start->toRfc3339String(),
+            'timeMax' => $end->toRfc3339String(),
+            'singleEvents' => 'true',
+            'orderBy' => 'startTime',
+            'maxResults' => 250,
+        ];
 
         try {
             $response = Http::withToken($accessToken)
                 ->timeout(6)
-                ->get("https://www.googleapis.com/calendar/v3/calendars/{$calendarId}/events", [
-                    'timeMin' => $start->toRfc3339String(),
-                    'timeMax' => $end->toRfc3339String(),
-                    'singleEvents' => 'true',
-                    'orderBy' => 'startTime',
-                    'maxResults' => 250,
-                ]);
+                ->get("https://www.googleapis.com/calendar/v3/calendars/{$calendarId}/events", $query);
+
+            if ($response->status() === 401) {
+                $refreshedToken = $this->getValidAccessToken($userId, true);
+                if ($refreshedToken) {
+                    $response = Http::withToken($refreshedToken)
+                        ->timeout(6)
+                        ->get("https://www.googleapis.com/calendar/v3/calendars/{$calendarId}/events", $query);
+                }
+            }
 
             if (! $response->successful()) {
-                Log::warning("Failed to fetch Google Calendar events for user #{$userId}", ['response' => $response->json()]);
+                Log::warning("Failed to fetch Google Calendar events for user #{$userId}", [
+                    'status' => $response->status(),
+                    'response' => $response->json() ?? $response->body(),
+                ]);
                 return [];
             }
+
+            $this->touchLastSynced($connection);
 
             $items = $response->json('items', []);
             $events = [];
@@ -334,20 +446,74 @@ class GoogleCalendarDriver implements CalendarDriverInterface
     }
 
     /**
+     * Build standard Google Calendar event payload from an Appointment.
+     */
+    protected function buildEventPayload(Appointment $appointment): array
+    {
+        $typeTitle = $appointment->appointmentType?->displayTitle() ?: 'Appointment';
+        $summary = "{$typeTitle} - {$appointment->customer_name}";
+        $contactDetails = array_filter([
+            $appointment->customer_email,
+            $appointment->customer_phone,
+        ]);
+        $contactLine = $contactDetails ? ' (' . implode(', ', $contactDetails) . ')' : '';
+        $description = "Appointment Reference: {$appointment->reference_code}\nCustomer: {$appointment->customer_name}{$contactLine}";
+
+        if (filled($appointment->customer_notes)) {
+            $description .= "\nNotes: {$appointment->customer_notes}";
+        }
+
+        $payload = [
+            'summary' => $summary,
+            'description' => $description,
+            'start' => [
+                'dateTime' => $appointment->start_at->toRfc3339String(),
+            ],
+            'end' => [
+                'dateTime' => $appointment->end_at->toRfc3339String(),
+            ],
+        ];
+
+        if (filled($appointment->customer_email)) {
+            $payload['attendees'] = [
+                ['email' => $appointment->customer_email, 'displayName' => $appointment->customer_name],
+            ];
+        }
+
+        return $payload;
+    }
+
+    /**
+     * Update last_synced_at on the connection without flooding the database on every read.
+     */
+    protected function touchLastSynced(AppointmentCalendarConnection $connection, bool $force = false): void
+    {
+        if (! $force && $connection->last_synced_at && $connection->last_synced_at->gt(Carbon::now()->subMinutes(5))) {
+            return;
+        }
+
+        $connection->update(['last_synced_at' => Carbon::now()]);
+    }
+
+    /**
      * Get a fresh access token using the stored refresh token.
      */
-    protected function getValidAccessToken(int $userId): ?string
+    protected function getValidAccessToken(int $userId, bool $forceRefresh = false): ?string
     {
         $connection = AppointmentCalendarConnection::where('user_id', $userId)
             ->where('provider', 'google')
             ->first();
 
-        if (! $connection || ! $connection->refresh_token) {
+        if (! $connection) {
             return null;
         }
 
-        if (! $connection->isExpired() && filled($connection->access_token)) {
+        if (! $forceRefresh && ! $connection->isExpired() && filled($connection->access_token)) {
             return $connection->access_token;
+        }
+
+        if (blank($connection->refresh_token)) {
+            return null;
         }
 
         $response = Http::asForm()->post('https://oauth2.googleapis.com/token', [
@@ -358,17 +524,38 @@ class GoogleCalendarDriver implements CalendarDriverInterface
         ]);
 
         if (! $response->successful()) {
-            Log::warning("Failed to refresh Google token for user #{$userId}", ['error' => $response->body()]);
+            $errorData = $response->json();
+            $errorCode = is_array($errorData) ? ($errorData['error'] ?? null) : null;
+
+            Log::warning("Failed to refresh Google token for user #{$userId}", [
+                'status' => $response->status(),
+                'error' => $response->body(),
+            ]);
+
+            // Permanently expired or revoked grant (e.g. Google OAuth Testing mode 7-day expiry)
+            if ($errorCode === 'invalid_grant') {
+                $connection->update([
+                    'access_token' => null,
+                    'refresh_token' => null,
+                ]);
+            }
+
             return null;
         }
 
         $data = $response->json();
         $expiresIn = $data['expires_in'] ?? 3600;
 
-        $connection->update([
+        $updates = [
             'access_token' => $data['access_token'],
             'token_expires_at' => Carbon::now()->addSeconds($expiresIn),
-        ]);
+        ];
+
+        if (! empty($data['refresh_token'])) {
+            $updates['refresh_token'] = $data['refresh_token'];
+        }
+
+        $connection->update($updates);
 
         return $data['access_token'];
     }

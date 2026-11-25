@@ -304,8 +304,20 @@ class MySchedulePage extends Page
 
     public function getGoogleConnection(): ?AppointmentCalendarConnection
     {
-        return AppointmentCalendarConnection::where('user_id', auth()->id())
+        $userId = auth()->id();
+        if (! $userId) {
+            return null;
+        }
+
+        $connection = AppointmentCalendarConnection::where('user_id', $userId)
             ->where('provider', 'google')
             ->first();
+
+        if ($connection && ! $connection->needsReauthorization() && $connection->isExpired()) {
+            app(\Modules\Appointments\Drivers\GoogleCalendarDriver::class)->verifyConnection((int) $userId);
+            $connection->refresh();
+        }
+
+        return $connection;
     }
 }

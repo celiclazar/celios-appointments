@@ -1,6 +1,7 @@
 <x-filament-panels::page>
     @php
         $connection = $this->getGoogleConnection();
+        $needsReauth = $connection?->needsReauthorization() ?? false;
         $isConfigured = app(\Modules\Appointments\Drivers\GoogleCalendarDriver::class)->isConfigured();
     @endphp
 
@@ -14,14 +15,19 @@
                     </svg>
                 </div>
                 <div class="space-y-1">
-                    <div class="flex items-center gap-3">
+                    <div class="flex flex-wrap items-center gap-3">
                         <h3 class="text-base font-semibold text-gray-950 dark:text-white">
                             {{ __('appointments.google_calendar_sync') }}
                         </h3>
-                        @if ($connection)
+                        @if ($connection && ! $needsReauth)
                             <span class="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-medium text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800/40">
                                 <span class="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
                                 {{ __('appointments.google_connected') }}
+                            </span>
+                        @elseif ($connection && $needsReauth)
+                            <span class="inline-flex items-center gap-1.5 rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-medium text-amber-800 dark:bg-amber-950/50 dark:text-amber-300 border border-amber-200 dark:border-amber-800/50">
+                                <span class="h-1.5 w-1.5 rounded-full bg-amber-500"></span>
+                                {{ __('appointments.google_reconnect_required') }}
                             </span>
                         @endif
                     </div>
@@ -32,6 +38,14 @@
                         <p class="text-xs text-gray-400 dark:text-gray-500 font-mono pt-1">
                             Calendar: {{ $connection->calendar_id }}
                         </p>
+                    @endif
+                    @if ($connection && $needsReauth)
+                        <div class="mt-2 flex items-start gap-2 rounded-lg bg-amber-50 px-3 py-2 text-xs font-medium text-amber-800 dark:bg-amber-950/40 dark:text-amber-300 border border-amber-200 dark:border-amber-800/50">
+                            <svg class="h-4 w-4 shrink-0 mt-0.5 text-amber-600 dark:text-amber-400" viewBox="0 0 20 20" fill="currentColor">
+                                <path fill-rule="evenodd" d="M8.485 2.495c.673-1.167 2.357-1.167 3.03 0l6.28 10.875c.673 1.167-.17 2.625-1.516 2.625H3.72c-1.347 0-2.189-1.458-1.515-2.625L8.485 2.495ZM10 5a.75.75 0 0 1 .75.75v3.5a.75.75 0 0 1-1.5 0v-3.5A.75.75 0 0 1 10 5Zm0 9a1 1 0 1 0 0-2 1 1 0 0 0 0 2Z" clip-rule="evenodd"/>
+                            </svg>
+                            <span>{{ __('appointments.google_token_expired_notice') }}</span>
+                        </div>
                     @endif
                     @if (! $connection && ! $isConfigured)
                         <div class="mt-2 flex items-center gap-2 rounded-lg bg-amber-50 px-3 py-2 text-xs font-medium text-amber-800 dark:bg-amber-950/40 dark:text-amber-300 border border-amber-200 dark:border-amber-800/50">
@@ -44,7 +58,16 @@
                 </div>
             </div>
 
-            <div class="shrink-0 w-full sm:w-auto flex items-center justify-end">
+            <div class="shrink-0 w-full sm:w-auto flex flex-wrap items-center justify-end gap-2">
+                @if ($connection && $needsReauth)
+                    <a
+                        href="{{ route('appointments.google.redirect') }}"
+                        class="inline-flex items-center justify-center gap-2 rounded-lg bg-amber-600 px-3.5 py-2 text-sm font-semibold text-white shadow-sm hover:bg-amber-500 focus:outline-none focus:ring-2 focus:ring-amber-600 focus:ring-offset-2 transition active:scale-[0.98]"
+                    >
+                        {{ __('appointments.google_reconnect') }}
+                    </a>
+                @endif
+
                 @if ($connection)
                     <form method="POST" action="{{ route('appointments.google.disconnect') }}" class="inline">
                         @csrf

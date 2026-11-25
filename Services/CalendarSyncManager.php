@@ -44,11 +44,16 @@ class CalendarSyncManager
     }
 
     /**
-     * Push appointment to staff's connected calendar.
+     * Push appointment to staff's connected calendar (or update if already synced).
      */
     public function syncAppointment(Appointment $appointment): void
     {
         if (! $appointment->host_user_id) {
+            return;
+        }
+
+        if ($appointment->external_event_id) {
+            $this->updateAppointment($appointment);
             return;
         }
 
@@ -63,11 +68,16 @@ class CalendarSyncManager
     }
 
     /**
-     * Update appointment on staff's connected calendar.
+     * Update appointment on staff's connected calendar (or create if not yet synced).
      */
     public function updateAppointment(Appointment $appointment): void
     {
-        if (! $appointment->host_user_id || ! $appointment->external_event_id) {
+        if (! $appointment->host_user_id) {
+            return;
+        }
+
+        if (! $appointment->external_event_id) {
+            $this->syncAppointment($appointment);
             return;
         }
 

@@ -64,6 +64,12 @@ class Appointment extends Model
                 $appointment->manage_token = Str::random(40);
             }
         });
+
+        static::deleting(function (Appointment $appointment) {
+            if ($appointment->host_user_id && $appointment->external_event_id) {
+                app(\Modules\Appointments\Services\CalendarSyncManager::class)->removeAppointment($appointment);
+            }
+        });
     }
 
     public function appointmentType(): BelongsTo

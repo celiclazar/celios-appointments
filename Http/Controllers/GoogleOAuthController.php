@@ -40,10 +40,21 @@ class GoogleOAuthController extends Controller
         $state = json_decode((string) $stateRaw, true);
         $userId = $state['user_id'] ?? auth()->id();
 
+        if ($request->filled('error')) {
+            \Illuminate\Support\Facades\Log::warning('Google OAuth callback returned error', [
+                'error' => $request->query('error'),
+                'error_description' => $request->query('error_description'),
+                'user_id' => $userId,
+            ]);
+        }
+
         if (! $code || ! $userId) {
+            $errorDetail = $request->query('error_description') ?: $request->query('error');
             Notification::make()
                 ->title('Google connection cancelled')
-                ->body('Authentication was cancelled or no authorization code was returned from Google.')
+                ->body($errorDetail
+                    ? "Google returned an error: {$errorDetail}"
+                    : 'Authentication was cancelled or no authorization code was returned from Google.')
                 ->warning()
                 ->send();
 

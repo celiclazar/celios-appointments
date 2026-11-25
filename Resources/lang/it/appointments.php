@@ -21,6 +21,9 @@ return [
     'google_connected' => 'Google Calendar connesso',
     'google_disconnect' => 'Disconnetti account',
     'google_connect' => 'Collega Google Calendar',
+    'google_reconnect' => 'Ricollega Google Calendar',
+    'google_reconnect_required' => 'Riconnessione richiesta',
+    'google_token_expired_notice' => 'L\'autorizzazione di Google Calendar è scaduta o è stata revocata. Ricollega il tuo account per riprendere la sincronizzazione. (Suggerimento: se la tua app OAuth su Google Cloud è in modalità "Testing", Google fa scadere i token ogni 7 giorni — pubblicala in "Production" per mantenerla connessa.)',
     'google_desc' => 'Sincronizza automaticamente gli appuntamenti con il tuo Google Calendar, genera link Google Meet ed evita doppie prenotazioni in tempo reale.',
     'google_not_configured_notice' => 'Credenziali Google mancanti. Imposta GOOGLE_CALENDAR_CLIENT_ID e GOOGLE_CALENDAR_CLIENT_SECRET nel file .env.',
 

@@ -15,6 +15,7 @@ use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Modules\Appointments\Facades\Appointments;
 use Modules\Appointments\Models\Appointment;
+use Modules\Appointments\Services\CalendarSyncManager;
 
 class AppointmentsTable
 {
@@ -95,6 +96,7 @@ class AppointmentsTable
                     ->visible(fn (Appointment $record) => $record->isPending())
                     ->action(function (Appointment $record) {
                         $record->update(['status' => Appointment::STATUS_CONFIRMED]);
+                        app(CalendarSyncManager::class)->syncAppointment($record);
                         Notification::make()->title('Appointment confirmed')->success()->send();
                     }),
 

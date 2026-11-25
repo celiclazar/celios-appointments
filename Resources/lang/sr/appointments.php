@@ -21,6 +21,9 @@ return [
     'google_connected' => 'Google kalendar povezan',
     'google_disconnect' => 'Prekini vezu sa nalogom',
     'google_connect' => 'Poveži Google kalendar',
+    'google_reconnect' => 'Ponovo poveži Google kalendar',
+    'google_reconnect_required' => 'Potrebno ponovno povezivanje',
+    'google_token_expired_notice' => 'Autorizacija za Google kalendar je istekla ili je opozvana. Ponovo povežite nalog da bi se sinhronizacija nastavila. (Savet: Ako je Vaša Google Cloud OAuth aplikacija u "Testing" režimu, Google automatski poništava tokene svakih 7 dana — objavite je u "In production" da bi veza ostala trajna.)',
     'google_desc' => 'Automatski sinhronizujte zakazane termine na Vaš Google kalendar, generišite Google Meet linkove i blokirajte zauzete termine u realnom vremenu.',
     'google_not_configured_notice' => 'Google kredencijali nedostaju. Molimo podesite GOOGLE_CALENDAR_CLIENT_ID i GOOGLE_CALENDAR_CLIENT_SECRET u Vašem .env fajlu.',
 

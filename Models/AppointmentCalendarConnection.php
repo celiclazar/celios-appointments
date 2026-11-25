@@ -43,6 +43,20 @@ class AppointmentCalendarConnection extends Model
             return false;
         }
 
-        return Carbon::now()->gte($this->token_expires_at->subMinutes(5));
+        return Carbon::now()->gte($this->token_expires_at->copy()->subMinutes(5));
+    }
+
+    public function needsReauthorization(): bool
+    {
+        if (blank($this->access_token) && blank($this->refresh_token)) {
+            return true;
+        }
+
+        return $this->isExpired() && blank($this->refresh_token);
+    }
+
+    public function isActive(): bool
+    {
+        return ! $this->needsReauthorization();
     }
 }

@@ -36,6 +36,7 @@ class AppointmentForm
                                 Select::make('host_user_id')
                                     ->label(__('appointments.host_staff'))
                                     ->relationship('hostUser', 'name')
+                                    ->default(fn () => auth()->id())
                                     ->searchable()
                                     ->preload(),
 

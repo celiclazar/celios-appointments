@@ -21,6 +21,9 @@ return [
     'google_connected' => 'Google Calendar Connected',
     'google_disconnect' => 'Disconnect Account',
     'google_connect' => 'Connect Google Calendar',
+    'google_reconnect' => 'Reconnect Google Calendar',
+    'google_reconnect_required' => 'Reconnection Required',
+    'google_token_expired_notice' => 'Your Google Calendar authorization has expired or was revoked. Please reconnect your account to resume synchronization. (Tip: If your Google Cloud OAuth app is in "Testing" mode, Google expires tokens every 7 days — publish the app to "Production" to keep it connected.)',
     'google_desc' => 'Synchronize bookings to your Google Calendar, auto-generate Google Meet links, and block busy times in real time.',
     'google_not_configured_notice' => 'Google credentials missing. Please set GOOGLE_CALENDAR_CLIENT_ID and GOOGLE_CALENDAR_CLIENT_SECRET in your .env file.',
 
