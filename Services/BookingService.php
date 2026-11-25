@@ -4,9 +4,10 @@ namespace Modules\Appointments\Services;
 
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Str;
+use Illuminate\Support\Facades\Log;
 use Modules\Appointments\Models\Appointment;
 use Modules\Appointments\Models\AppointmentType;
+use Modules\Crm\Models\Contact;
 
 class BookingService
 {
@@ -20,19 +21,53 @@ class BookingService
      */
     public function createBooking(array $data): Appointment
     {
-        return DB::transaction(function () use ($data) {
-            $appointmentType = AppointmentType::findOrFail($data['appointment_type_id']);
-            $startAt = Carbon::parse($data['start_at']);
+        $startAt = Carbon::parse($data['start_at']);
+        $hostUserId = $data['host_user_id'] ?? null;
+
+        // Fetch external calendar busy intervals BEFORE acquiring DB locks
+        $externalBusyIntervals = $hostUserId
+            ? $this->calendarSyncManager->getBusyIntervals(
+                (int) $hostUserId,
+                $startAt->copy()->startOfDay(),
+                $startAt->copy()->endOfDay()
+            )
+            : [];
+
+        $appointment = DB::transaction(function () use ($data, $startAt, $hostUserId, $externalBusyIntervals): Appointment {
+            // Serialize concurrent bookings on the same AppointmentType row
+            $appointmentType = AppointmentType::whereKey($data['appointment_type_id'])
+                ->lockForUpdate()
+                ->firstOrFail();
+
             $duration = $appointmentType->duration_minutes ?: 30;
             $endAt = isset($data['end_at']) ? Carbon::parse($data['end_at']) : $startAt->copy()->addMinutes($duration);
-            $hostUserId = $data['host_user_id'] ?? null;
 
-            // 1. Double check availability in real time
+            // Lock overlapping bookings to prevent double-booking race conditions
+            $bufferBefore = (int) ($appointmentType->buffer_before_minutes ?? 0);
+            $bufferAfter = (int) ($appointmentType->buffer_after_minutes ?? 0);
+            $windowStart = $startAt->copy()->subMinutes($bufferBefore);
+            $windowEnd = $endAt->copy()->addMinutes($bufferAfter);
+
+            $overlappingCount = Appointment::query()
+                ->where('appointment_type_id', $appointmentType->id)
+                ->when($hostUserId, fn ($q) => $q->where('host_user_id', $hostUserId))
+                ->whereIn('status', [Appointment::STATUS_PENDING, Appointment::STATUS_CONFIRMED])
+                ->where('start_at', '<', $windowEnd)
+                ->where('end_at', '>', $windowStart)
+                ->lockForUpdate()
+                ->count();
+
+            $capacity = max(1, (int) ($appointmentType->capacity ?? 1));
+            if ($overlappingCount >= $capacity) {
+                throw new \InvalidArgumentException('Selected time slot is no longer available.');
+            }
+
+            // 1. Double check availability in real time against schedule rules + external calendar
             $slots = $this->availabilityService->getSlotsForDate(
                 $appointmentType,
                 $startAt,
                 $hostUserId,
-                $hostUserId ? $this->calendarSyncManager->getBusyIntervals($hostUserId, $startAt->copy()->startOfDay(), $startAt->copy()->endOfDay()) : []
+                $externalBusyIntervals
             );
 
             $isSlotAvailable = $slots->contains(function ($slot) use ($startAt) {
@@ -49,7 +84,7 @@ class BookingService
                 : Appointment::STATUS_CONFIRMED;
 
             // 3. Create appointment
-            $appointment = Appointment::create([
+            return Appointment::create([
                 'appointment_type_id' => $appointmentType->id,
                 'host_user_id' => $hostUserId,
                 'customer_user_id' => $data['customer_user_id'] ?? null,
@@ -63,19 +98,19 @@ class BookingService
                 'customer_notes' => $data['customer_notes'] ?? null,
                 'admin_notes' => $data['admin_notes'] ?? null,
             ]);
-
-            // 4. Sync with CRM module if enabled
-            if (config('appointments.integrations.auto_sync_crm_lead') && class_exists(\Modules\Crm\Models\Contact::class)) {
-                $this->syncWithCrm($appointment);
-            }
-
-            // 5. Sync to staff Google Calendar if confirmed
-            if ($appointment->isConfirmed()) {
-                $this->calendarSyncManager->syncAppointment($appointment);
-            }
-
-            return $appointment;
         });
+
+        // 4. Sync with CRM module after transaction commits
+        if (config('appointments.integrations.auto_sync_crm_lead') && class_exists(Contact::class)) {
+            $this->syncWithCrm($appointment);
+        }
+
+        // 5. Sync to staff Google Calendar after transaction commits
+        if ($appointment->isConfirmed()) {
+            $this->calendarSyncManager->syncAppointment($appointment);
+        }
+
+        return $appointment;
     }
 
     /**
@@ -128,7 +163,7 @@ class BookingService
     protected function syncWithCrm(Appointment $appointment): void
     {
         try {
-            \Modules\Crm\Models\Contact::updateOrCreate(
+            Contact::updateOrCreate(
                 ['email' => $appointment->customer_email],
                 [
                     'name' => $appointment->customer_name,
@@ -138,7 +173,7 @@ class BookingService
                 ]
             );
         } catch (\Throwable $e) {
-            \Illuminate\Support\Facades\Log::warning('Appointments: CRM sync skipped', ['error' => $e->getMessage()]);
+            Log::warning('Appointments: CRM sync skipped', ['error' => $e->getMessage()]);
         }
     }
 }

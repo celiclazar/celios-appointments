@@ -2,7 +2,7 @@
 
 namespace Modules\Appointments\Models;
 
-use App\Models\User;
+use Celios\Core\Models\User;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -25,16 +25,25 @@ class AppointmentSchedule extends Model
         'is_active' => 'boolean',
     ];
 
+    /**
+     * @return BelongsTo<User, $this>
+     */
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
     }
 
+    /**
+     * @return HasMany<AppointmentSchedulePeriod, $this>
+     */
     public function periods(): HasMany
     {
         return $this->hasMany(AppointmentSchedulePeriod::class, 'schedule_id')->orderBy('day_of_week')->orderBy('start_time');
     }
 
+    /**
+     * @return HasMany<AppointmentScheduleOverride, $this>
+     */
     public function overrides(): HasMany
     {
         return $this->hasMany(AppointmentScheduleOverride::class, 'schedule_id')->orderBy('date');

@@ -4,6 +4,7 @@ namespace Modules\Appointments\Services;
 
 use Carbon\Carbon;
 use Illuminate\Contracts\Foundation\Application;
+use Illuminate\Support\Facades\Log;
 use Modules\Appointments\Contracts\CalendarDriverInterface;
 use Modules\Appointments\Drivers\GoogleCalendarDriver;
 use Modules\Appointments\Drivers\IcsDriver;
@@ -12,6 +13,7 @@ use Modules\Appointments\Models\Appointment;
 class CalendarSyncManager
 {
     protected Application $app;
+
     protected array $drivers = [];
 
     public function __construct(Application $app)
@@ -54,13 +56,14 @@ class CalendarSyncManager
 
         if ($appointment->external_event_id) {
             $this->updateAppointment($appointment);
+
             return;
         }
 
         try {
             $this->driver('google')->createEvent($appointment);
         } catch (\Throwable $e) {
-            \Illuminate\Support\Facades\Log::warning('CalendarSyncManager: Failed to sync appointment', [
+            Log::warning('CalendarSyncManager: Failed to sync appointment', [
                 'appointment_id' => $appointment->id,
                 'error' => $e->getMessage(),
             ]);
@@ -78,13 +81,14 @@ class CalendarSyncManager
 
         if (! $appointment->external_event_id) {
             $this->syncAppointment($appointment);
+
             return;
         }
 
         try {
             $this->driver('google')->updateEvent($appointment);
         } catch (\Throwable $e) {
-            \Illuminate\Support\Facades\Log::warning('CalendarSyncManager: Failed to update appointment', [
+            Log::warning('CalendarSyncManager: Failed to update appointment', [
                 'appointment_id' => $appointment->id,
                 'error' => $e->getMessage(),
             ]);
@@ -103,7 +107,7 @@ class CalendarSyncManager
         try {
             $this->driver('google')->deleteEvent($appointment);
         } catch (\Throwable $e) {
-            \Illuminate\Support\Facades\Log::warning('CalendarSyncManager: Failed to remove appointment', [
+            Log::warning('CalendarSyncManager: Failed to remove appointment', [
                 'appointment_id' => $appointment->id,
                 'error' => $e->getMessage(),
             ]);

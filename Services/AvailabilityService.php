@@ -65,8 +65,8 @@ class AvailabilityService
         $bufferAfter = $appointmentType->buffer_after_minutes ?: 0;
 
         foreach ($workingPeriods as $period) {
-            $periodStart = Carbon::parse($date->format('Y-m-d') . ' ' . $period['start']);
-            $periodEnd = Carbon::parse($date->format('Y-m-d') . ' ' . $period['end']);
+            $periodStart = Carbon::parse($date->format('Y-m-d').' '.$period['start']);
+            $periodEnd = Carbon::parse($date->format('Y-m-d').' '.$period['end']);
 
             $cursor = $periodStart->copy();
 
@@ -81,6 +81,7 @@ class AvailabilityService
                 // Check min notice
                 if ($slotStart->lt($minAllowedStart)) {
                     $cursor->addMinutes($step);
+
                     continue;
                 }
 
@@ -182,7 +183,7 @@ class AvailabilityService
             ->whereIn('status', [Appointment::STATUS_CONFIRMED, Appointment::STATUS_PENDING])
             ->where(function ($q) use ($dayStart, $dayEnd) {
                 $q->whereBetween('start_at', [$dayStart, $dayEnd])
-                  ->orWhereBetween('end_at', [$dayStart, $dayEnd]);
+                    ->orWhereBetween('end_at', [$dayStart, $dayEnd]);
             });
 
         if ($hostUserId) {

@@ -3,27 +3,18 @@
 namespace Modules\Appointments\Filament\Widgets;
 
 use Carbon\Carbon;
+use Celios\Core\Filament\Traits\HasWidgetToggle;
 use Filament\Actions\Action;
-use Filament\Actions\EditAction;
-use Filament\Actions\ViewAction;
-use Filament\Notifications\Notification;
-use Filament\Schemas\Components\DateTimePicker;
-use Filament\Schemas\Components\Grid;
-use Filament\Schemas\Components\Select;
-use Filament\Schemas\Components\TextInput;
-use Filament\Schemas\Schema;
+use Filament\Support\Colors\Color;
 use Filament\Support\Icons\Heroicon;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Modules\Appointments\Drivers\GoogleCalendarDriver;
-use Modules\Appointments\Facades\Appointments;
 use Modules\Appointments\Filament\Resources\Appointments\AppointmentResource;
 use Modules\Appointments\Models\Appointment;
 use Modules\Appointments\Models\AppointmentCalendarConnection;
-use Modules\Appointments\Models\AppointmentType;
 use Modules\Appointments\Services\CalendarSyncManager;
-use Celios\Core\Filament\Traits\HasWidgetToggle;
 use Saade\FilamentFullCalendar\Data\EventClickInfo;
 use Saade\FilamentFullCalendar\Data\EventData;
 use Saade\FilamentFullCalendar\Data\EventDropInfo;
@@ -39,7 +30,7 @@ class AppointmentCalendarWidget extends FullCalendarWidget
 
     public const MODULE_KEY = 'appointments';
 
-    public Model | string | null $model = Appointment::class;
+    public Model|string|null $model = Appointment::class;
 
     protected ?string $startAttribute = 'start_at';
 
@@ -71,7 +62,7 @@ class AppointmentCalendarWidget extends FullCalendarWidget
                 $color = 'success';
             } elseif ($hex = $record->appointmentType?->color) {
                 $color = str_starts_with($hex, '#')
-                    ? \Filament\Support\Colors\Color::hex($hex)
+                    ? Color::hex($hex)
                     : $hex;
             }
 
@@ -108,8 +99,8 @@ class AppointmentCalendarWidget extends FullCalendarWidget
                         }
 
                         $eventData = EventData::make()
-                            ->id('google_' . $gEvent['id'])
-                            ->title('📅 ' . $gEvent['summary'] . $userSuffix)
+                            ->id('google_'.$gEvent['id'])
+                            ->title('📅 '.$gEvent['summary'].$userSuffix)
                             ->start($gEvent['start'])
                             ->end($gEvent['end'])
                             ->allDay($gEvent['allDay'] ?? false)
@@ -125,9 +116,9 @@ class AppointmentCalendarWidget extends FullCalendarWidget
                         }
 
                         if (! empty($gEvent['description'])) {
-                            $eventData->tooltip($gEvent['summary'] . "\n" . Str::limit($gEvent['description'], 120));
+                            $eventData->tooltip($gEvent['summary']."\n".Str::limit($gEvent['description'], 120));
                         } else {
-                            $eventData->tooltip($gEvent['summary'] . $userSuffix . ' (Google Calendar)');
+                            $eventData->tooltip($gEvent['summary'].$userSuffix.' (Google Calendar)');
                         }
 
                         $events[] = $eventData;
@@ -135,7 +126,7 @@ class AppointmentCalendarWidget extends FullCalendarWidget
                 }
             }
         } catch (\Throwable $e) {
-            Log::warning('Failed fetching Google Calendar events for calendar widget: ' . $e->getMessage());
+            Log::warning('Failed fetching Google Calendar events for calendar widget: '.$e->getMessage());
         }
 
         return $events;
@@ -322,7 +313,7 @@ class AppointmentCalendarWidget extends FullCalendarWidget
         ];
     }
 
-    public function resolveEventRecordRouteBinding(int | string $key): ?Model
+    public function resolveEventRecordRouteBinding(int|string $key): ?Model
     {
         if (str_starts_with((string) $key, 'google_') || str_starts_with((string) $key, 'external_')) {
             return null;
@@ -335,6 +326,7 @@ class AppointmentCalendarWidget extends FullCalendarWidget
     {
         if (str_starts_with((string) $event->id, 'google_') || str_starts_with((string) $event->id, 'external_')) {
             $this->eventRecord = null;
+
             return;
         }
 

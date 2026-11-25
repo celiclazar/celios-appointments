@@ -39,7 +39,7 @@ return [
         'google' => [
             'client_id' => env('GOOGLE_CALENDAR_CLIENT_ID', env('GOOGLE_CLIENT_ID', '')),
             'client_secret' => env('GOOGLE_CALENDAR_CLIENT_SECRET', env('GOOGLE_CLIENT_SECRET', '')),
-            'redirect_uri' => env('GOOGLE_CALENDAR_REDIRECT_URI', env('GOOGLE_REDIRECT_URI', env('APP_URL') . '/admin/appointments/oauth/google/callback')),
+            'redirect_uri' => env('GOOGLE_CALENDAR_REDIRECT_URI', env('GOOGLE_REDIRECT_URI', env('APP_URL').'/admin/appointments/oauth/google/callback')),
             'scopes' => [
                 'https://www.googleapis.com/auth/calendar.events',
                 'https://www.googleapis.com/auth/calendar.readonly',
@@ -51,7 +51,7 @@ return [
         'outlook' => [
             'client_id' => env('OUTLOOK_CALENDAR_CLIENT_ID', ''),
             'client_secret' => env('OUTLOOK_CALENDAR_CLIENT_SECRET', ''),
-            'redirect_uri' => env('OUTLOOK_CALENDAR_REDIRECT_URI', env('APP_URL') . '/admin/appointments/oauth/outlook/callback'),
+            'redirect_uri' => env('OUTLOOK_CALENDAR_REDIRECT_URI', env('APP_URL').'/admin/appointments/oauth/outlook/callback'),
         ],
     ],
 

@@ -74,6 +74,9 @@ class AppointmentType extends Model
         'is_active' => 'boolean',
     ];
 
+    /**
+     * @return HasMany<Appointment, $this>
+     */
     public function appointments(): HasMany
     {
         return $this->hasMany(Appointment::class, 'appointment_type_id');
@@ -85,6 +88,6 @@ class AppointmentType extends Model
             return null;
         }
 
-        return number_format($this->price, 2) . ' ' . $this->currency;
+        return number_format((float) $this->price, 2).' '.$this->currency;
     }
 }

@@ -20,7 +20,7 @@ class SlotData
             start_at: $start->toIso8601String(),
             end_at: $end->toIso8601String(),
             is_available: $isAvailable,
-            formatted_time: $start->format('H:i') . ' - ' . $end->format('H:i'),
+            formatted_time: $start->format('H:i').' - '.$end->format('H:i'),
             reason: $reason
         );
     }

@@ -12,34 +12,30 @@ use Modules\Appointments\Models\AppointmentCalendarConnection;
 class GoogleCalendarDriver implements CalendarDriverInterface
 {
     protected string $clientId;
+
     protected string $clientSecret;
+
     protected string $redirectUri;
+
     protected array $scopes;
+
     protected bool $autoCreateMeet;
 
     public function __construct()
     {
         $rawClientId = config('appointments.calendar.google.client_id');
-        if ($rawClientId === null) {
-            $rawClientId = config('services.google.client_id')
-                ?? env('GOOGLE_CALENDAR_CLIENT_ID')
-                ?? env('GOOGLE_CLIENT_ID')
-                ?? '';
+        if ($rawClientId === null || $rawClientId === '') {
+            $rawClientId = config('services.google.client_id') ?? '';
         }
         $this->clientId = trim((string) $rawClientId);
 
         $rawClientSecret = config('appointments.calendar.google.client_secret');
-        if ($rawClientSecret === null) {
-            $rawClientSecret = config('services.google.client_secret')
-                ?? env('GOOGLE_CALENDAR_CLIENT_SECRET')
-                ?? env('GOOGLE_CLIENT_SECRET')
-                ?? '';
+        if ($rawClientSecret === null || $rawClientSecret === '') {
+            $rawClientSecret = config('services.google.client_secret') ?? '';
         }
         $this->clientSecret = trim((string) $rawClientSecret);
         $this->redirectUri = (string) (
             config('appointments.calendar.google.redirect_uri')
-            ?: env('GOOGLE_CALENDAR_REDIRECT_URI')
-            ?: env('GOOGLE_REDIRECT_URI')
             ?: url('/admin/appointments/oauth/google/callback')
         );
         $this->scopes = config('appointments.calendar.google.scopes', [
@@ -59,8 +55,10 @@ class GoogleCalendarDriver implements CalendarDriverInterface
         return $this->clientId;
     }
 
-    public function getAuthUrl(int $userId): string
+    public function getAuthUrl(int $userId, ?string $state = null): string
     {
+        $stateParam = $state ?? hash_hmac('sha256', $userId.'|'.bin2hex(random_bytes(16)), (string) config('app.key'));
+
         $params = http_build_query([
             'client_id' => $this->clientId,
             'redirect_uri' => $this->redirectUri,
@@ -68,10 +66,10 @@ class GoogleCalendarDriver implements CalendarDriverInterface
             'scope' => implode(' ', $this->scopes),
             'access_type' => 'offline',
             'prompt' => 'consent',
-            'state' => json_encode(['user_id' => $userId]),
+            'state' => $stateParam,
         ]);
 
-        return 'https://accounts.google.com/o/oauth2/v2/auth?' . $params;
+        return 'https://accounts.google.com/o/oauth2/v2/auth?'.$params;
     }
 
     public function handleAuthCallback(string $code, int $userId): AppointmentCalendarConnection
@@ -86,7 +84,7 @@ class GoogleCalendarDriver implements CalendarDriverInterface
 
         if (! $response->successful()) {
             Log::error('Google OAuth token exchange failed', ['response' => $response->json()]);
-            throw new \RuntimeException('Failed to exchange Google OAuth code: ' . $response->body());
+            throw new \RuntimeException('Failed to exchange Google OAuth code: '.$response->body());
         }
 
         $data = $response->json();
@@ -142,7 +140,7 @@ class GoogleCalendarDriver implements CalendarDriverInterface
             $url .= '?conferenceDataVersion=1';
             $payload['conferenceData'] = [
                 'createRequest' => [
-                    'requestId' => 'meet-' . $appointment->reference_code . '-' . time(),
+                    'requestId' => 'meet-'.$appointment->reference_code.'-'.time(),
                     'conferenceSolutionKey' => ['type' => 'hangoutsMeet'],
                 ],
             ];
@@ -174,6 +172,7 @@ class GoogleCalendarDriver implements CalendarDriverInterface
                 'status' => $response->status(),
                 'response' => $response->json() ?? $response->body(),
             ]);
+
             return null;
         }
 
@@ -252,6 +251,7 @@ class GoogleCalendarDriver implements CalendarDriverInterface
                 'status' => $response->status(),
                 'response' => $response->json() ?? $response->body(),
             ]);
+
             return false;
         }
 
@@ -298,6 +298,7 @@ class GoogleCalendarDriver implements CalendarDriverInterface
                 'status' => $response->status(),
                 'response' => $response->json() ?? $response->body(),
             ]);
+
             return false;
         }
 
@@ -346,6 +347,7 @@ class GoogleCalendarDriver implements CalendarDriverInterface
                 'status' => $response->status(),
                 'response' => $response->json() ?? $response->body(),
             ]);
+
             return [];
         }
 
@@ -398,6 +400,7 @@ class GoogleCalendarDriver implements CalendarDriverInterface
                     'status' => $response->status(),
                     'response' => $response->json() ?? $response->body(),
                 ]);
+
                 return [];
             }
 
@@ -440,7 +443,8 @@ class GoogleCalendarDriver implements CalendarDriverInterface
 
             return $events;
         } catch (\Throwable $e) {
-            Log::warning("Error fetching Google Calendar events for user #{$userId}: " . $e->getMessage());
+            Log::warning("Error fetching Google Calendar events for user #{$userId}: ".$e->getMessage());
+
             return [];
         }
     }
@@ -456,7 +460,7 @@ class GoogleCalendarDriver implements CalendarDriverInterface
             $appointment->customer_email,
             $appointment->customer_phone,
         ]);
-        $contactLine = $contactDetails ? ' (' . implode(', ', $contactDetails) . ')' : '';
+        $contactLine = $contactDetails ? ' ('.implode(', ', $contactDetails).')' : '';
         $description = "Appointment Reference: {$appointment->reference_code}\nCustomer: {$appointment->customer_name}{$contactLine}";
 
         if (filled($appointment->customer_notes)) {

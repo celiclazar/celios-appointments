@@ -2,7 +2,6 @@
 
 namespace Modules\Appointments\Filament\Resources\Appointments\Schemas;
 
-use App\Models\User;
 use Filament\Forms\Components\DateTimePicker;
 use Filament\Forms\Components\KeyValue;
 use Filament\Forms\Components\Select;

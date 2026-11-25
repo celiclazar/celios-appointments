@@ -2,12 +2,13 @@
 
 namespace Modules\Appointments\Models;
 
-use App\Models\User;
 use Carbon\Carbon;
+use Celios\Core\Models\User;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Str;
+use Modules\Appointments\Services\CalendarSyncManager;
 
 class Appointment extends Model
 {
@@ -16,10 +17,15 @@ class Appointment extends Model
     protected $table = 'appointments';
 
     public const STATUS_PENDING = 'pending';
+
     public const STATUS_CONFIRMED = 'confirmed';
+
     public const STATUS_CANCELLED = 'cancelled';
+
     public const STATUS_COMPLETED = 'completed';
+
     public const STATUS_NO_SHOW = 'no_show';
+
     public const STATUS_RESCHEDULED = 'rescheduled';
 
     protected $fillable = [
@@ -57,7 +63,7 @@ class Appointment extends Model
     {
         static::creating(function (Appointment $appointment) {
             if (empty($appointment->reference_code)) {
-                $appointment->reference_code = 'APT-' . strtoupper(Str::random(6));
+                $appointment->reference_code = 'APT-'.strtoupper(Str::random(6));
             }
 
             if (empty($appointment->manage_token)) {
@@ -67,26 +73,38 @@ class Appointment extends Model
 
         static::deleting(function (Appointment $appointment) {
             if ($appointment->host_user_id && $appointment->external_event_id) {
-                app(\Modules\Appointments\Services\CalendarSyncManager::class)->removeAppointment($appointment);
+                app(CalendarSyncManager::class)->removeAppointment($appointment);
             }
         });
     }
 
+    /**
+     * @return BelongsTo<AppointmentType, $this>
+     */
     public function appointmentType(): BelongsTo
     {
         return $this->belongsTo(AppointmentType::class, 'appointment_type_id');
     }
 
+    /**
+     * @return BelongsTo<User, $this>
+     */
     public function hostUser(): BelongsTo
     {
         return $this->belongsTo(User::class, 'host_user_id');
     }
 
+    /**
+     * @return BelongsTo<User, $this>
+     */
     public function customerUser(): BelongsTo
     {
         return $this->belongsTo(User::class, 'customer_user_id');
     }
 
+    /**
+     * @return BelongsTo<Appointment, $this>
+     */
     public function rescheduledFrom(): BelongsTo
     {
         return $this->belongsTo(Appointment::class, 'rescheduled_from_id');
@@ -118,7 +136,7 @@ class Appointment extends Model
             return false;
         }
 
-        $cutoffHours = $this->appointmentType?->cancellation_cutoff_hours ?? 24;
+        $cutoffHours = $this->appointmentType->cancellation_cutoff_hours ?? 24;
 
         return Carbon::now()->addHours($cutoffHours)->lte($this->start_at);
     }

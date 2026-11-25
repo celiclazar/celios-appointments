@@ -8,6 +8,7 @@ use Filament\Actions\Action;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
 use Modules\Appointments\Drivers\GoogleCalendarDriver;
+use Modules\Appointments\Filament\Resources\Appointments\AppointmentResource;
 use Modules\Appointments\Filament\Widgets\AppointmentCalendarWidget;
 use Modules\Appointments\Models\AppointmentCalendarConnection;
 
@@ -73,7 +74,7 @@ class AppointmentCalendarPage extends Page
         return __('appointments.calendar_preview');
     }
 
-    public function getHeaderWidgetsColumns(): int | array
+    public function getHeaderWidgetsColumns(): int|array
     {
         return 1;
     }
@@ -88,25 +89,25 @@ class AppointmentCalendarPage extends Page
     protected function getHeaderActions(): array
     {
         return [
-            \Filament\Actions\Action::make('createAppointment')
+            Action::make('createAppointment')
                 ->label(__('appointments.new_appointment') ?? 'New Appointment')
                 ->icon('heroicon-o-plus')
                 ->color('primary')
-                ->url(\Modules\Appointments\Filament\Resources\Appointments\AppointmentResource::getUrl('create')),
+                ->url(AppointmentResource::getUrl('create')),
 
-            \Filament\Actions\Action::make('mySchedule')
+            Action::make('mySchedule')
                 ->label(__('appointments.my_schedule') ?? 'My Schedule')
                 ->icon('heroicon-o-clock')
                 ->color('gray')
                 ->outlined()
-                ->url(\Modules\Appointments\Filament\Pages\MySchedulePage::getUrl()),
+                ->url(MySchedulePage::getUrl()),
 
-            \Filament\Actions\Action::make('listAppointments')
+            Action::make('listAppointments')
                 ->label(__('appointments.appointments') ?? 'All Appointments')
                 ->icon('heroicon-o-list-bullet')
                 ->color('gray')
                 ->outlined()
-                ->url(\Modules\Appointments\Filament\Resources\Appointments\AppointmentResource::getUrl('index')),
+                ->url(AppointmentResource::getUrl('index')),
         ];
     }
 }

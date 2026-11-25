@@ -29,12 +29,12 @@ class AppointmentTypeForm
                         Tabs::make('Translations')
                             ->tabs(collect($locales)->map(fn ($name, $code) => Tab::make($name)->schema([
                                 TextInput::make("title.{$code}")
-                                    ->label(__('appointments.title') . " ({$name})")
+                                    ->label(__('appointments.title')." ({$name})")
                                     ->required($code === 'en')
                                     ->maxLength(255),
 
                                 Textarea::make("description.{$code}")
-                                    ->label(__('appointments.description') . " ({$name})")
+                                    ->label(__('appointments.description')." ({$name})")
                                     ->rows(3),
                             ]))->all()),
 

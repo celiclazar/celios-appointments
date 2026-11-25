@@ -2,9 +2,11 @@
 
 namespace Modules\Appointments\Filament\Pages;
 
+use BackedEnum;
 use Celios\Core\Filament\Traits\HasModuleToggle;
 use Filament\Actions\Action;
 use Filament\Forms\Components\DatePicker;
+use Filament\Forms\Components\Placeholder;
 use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
@@ -16,13 +18,17 @@ use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\HtmlString;
+use Modules\Appointments\Drivers\GoogleCalendarDriver;
+use Modules\Appointments\Filament\Resources\Appointments\AppointmentResource;
 use Modules\Appointments\Models\AppointmentCalendarConnection;
 use Modules\Appointments\Models\AppointmentSchedule;
 use Modules\Appointments\Models\AppointmentScheduleOverride;
 use Modules\Appointments\Models\AppointmentSchedulePeriod;
 
-use BackedEnum;
-
+/**
+ * @property-read Schema $form
+ */
 class MySchedulePage extends Page
 {
     use HasModuleToggle;
@@ -76,7 +82,7 @@ class MySchedulePage extends Page
                 ->icon('heroicon-o-list-bullet')
                 ->color('gray')
                 ->outlined()
-                ->url(\Modules\Appointments\Filament\Resources\Appointments\AppointmentResource::getUrl('index')),
+                ->url(AppointmentResource::getUrl('index')),
         ];
     }
 
@@ -194,9 +200,9 @@ class MySchedulePage extends Page
                         ->columnSpan(['default' => 6, 'sm' => 4])
                         ->required(fn ($get) => (bool) $get("days.{$dayNum}.is_enabled")),
 
-                    \Filament\Forms\Components\Placeholder::make("days.{$dayNum}.unavailable_badge")
+                    Placeholder::make("days.{$dayNum}.unavailable_badge")
                         ->label('')
-                        ->content(new \Illuminate\Support\HtmlString('<span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium bg-gray-100 text-gray-500 dark:bg-gray-800 dark:text-gray-400"><span class="h-1.5 w-1.5 rounded-full bg-gray-400"></span>' . (__('appointments.unavailable_day_off') ?? 'Unavailable (Day Off)') . '</span>'))
+                        ->content(new HtmlString('<span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium bg-gray-100 text-gray-500 dark:bg-gray-800 dark:text-gray-400"><span class="h-1.5 w-1.5 rounded-full bg-gray-400"></span>'.(__('appointments.unavailable_day_off') ?? 'Unavailable (Day Off)').'</span>'))
                         ->visible(fn ($get) => ! (bool) $get("days.{$dayNum}.is_enabled"))
                         ->columnSpan(['default' => 12, 'sm' => 8]),
                 ]);
@@ -209,7 +215,7 @@ class MySchedulePage extends Page
                     ->description(__('appointments.weekly_working_hours_desc'))
                     ->icon('heroicon-o-clock')
                     ->headerActions([
-                        \Filament\Actions\Action::make('copyMon')
+                        Action::make('copyMon')
                             ->label(__('appointments.copy_weekdays') ?? 'Apply Mon to Weekdays')
                             ->icon('heroicon-o-document-duplicate')
                             ->color('gray')
@@ -263,7 +269,7 @@ class MySchedulePage extends Page
             $schedule = AppointmentSchedule::updateOrCreate(
                 ['user_id' => $userId],
                 [
-                    'name' => (auth()->user()?->name ?: 'Staff') . "'s Schedule",
+                    'name' => (auth()->user()?->name ?: 'Staff')."'s Schedule",
                     'timezone' => $state['timezone'] ?? config('app.timezone', 'UTC'),
                     'is_active' => true,
                 ]
@@ -314,7 +320,7 @@ class MySchedulePage extends Page
             ->first();
 
         if ($connection && ! $connection->needsReauthorization() && $connection->isExpired()) {
-            app(\Modules\Appointments\Drivers\GoogleCalendarDriver::class)->verifyConnection((int) $userId);
+            app(GoogleCalendarDriver::class)->verifyConnection((int) $userId);
             $connection->refresh();
         }
 

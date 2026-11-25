@@ -9,7 +9,6 @@ use Filament\Actions\DeleteBulkAction;
 use Filament\Actions\EditAction;
 use Filament\Forms\Components\Textarea;
 use Filament\Notifications\Notification;
-use Filament\Tables\Columns\ColorColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
@@ -38,7 +37,7 @@ class AppointmentsTable
 
                 TextColumn::make('customer_name')
                     ->label(__('appointments.customer'))
-                    ->description(fn ($record) => $record->customer_email . ($record->customer_phone ? " • {$record->customer_phone}" : ''))
+                    ->description(fn ($record) => $record->customer_email.($record->customer_phone ? " • {$record->customer_phone}" : ''))
                     ->searchable(),
 
                 TextColumn::make('hostUser.name')

@@ -33,13 +33,13 @@ class AppointmentTypeResource extends Resource
         return __('sidebar.group_appointments');
     }
 
-    public static function getNavigationItemActiveRoutePattern(): string | array
+    public static function getNavigationItemActiveRoutePattern(): string|array
     {
         return [
-            static::getRouteBaseName() . '.index',
-            static::getRouteBaseName() . '.create',
-            static::getRouteBaseName() . '.edit',
-            static::getRouteBaseName() . '.view',
+            static::getRouteBaseName().'.index',
+            static::getRouteBaseName().'.create',
+            static::getRouteBaseName().'.edit',
+            static::getRouteBaseName().'.view',
         ];
     }
 

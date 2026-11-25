@@ -7,6 +7,8 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Routing\Controller;
+use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Log;
 use Modules\Appointments\Drivers\IcsDriver;
 use Modules\Appointments\Models\Appointment;
 use Modules\Appointments\Models\AppointmentType;
@@ -30,7 +32,16 @@ class PublicBookingController extends Controller
     {
         $type = AppointmentType::where('slug', $slug)->where('is_active', true)->firstOrFail();
         $dateStr = $request->query('date', Carbon::today()->toDateString());
-        $date = Carbon::parse($dateStr);
+
+        try {
+            $date = Carbon::parse((string) $dateStr);
+        } catch (\Throwable) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Invalid date format provided.',
+            ], 422);
+        }
+
         $hostUserId = $request->query('host_user_id') ? (int) $request->query('host_user_id') : null;
 
         $busyIntervals = [];
@@ -97,7 +108,12 @@ class PublicBookingController extends Controller
         } catch (\InvalidArgumentException $e) {
             return response()->json(['success' => false, 'message' => $e->getMessage()], 422);
         } catch (\Throwable $e) {
-            return response()->json(['success' => false, 'message' => 'Booking failed: ' . $e->getMessage()], 500);
+            Log::error('Appointment booking failed', [
+                'slug' => $slug,
+                'exception' => $e->getMessage(),
+            ]);
+
+            return response()->json(['success' => false, 'message' => 'Unable to complete booking at this time.'], 500);
         }
     }
 
@@ -107,17 +123,22 @@ class PublicBookingController extends Controller
     public function downloadIcs(string $referenceCode, Request $request): Response
     {
         $appointment = Appointment::where('reference_code', $referenceCode)->firstOrFail();
-        $token = $request->query('token');
+        $token = (string) $request->query('token', '');
+        $hasValidToken = $token !== ''
+            && is_string($appointment->manage_token)
+            && $appointment->manage_token !== ''
+            && hash_equals($appointment->manage_token, $token);
 
-        if ($appointment->manage_token !== $token && ! auth()->check()) {
+        if (! $hasValidToken && ! $this->userCanAccessAppointment($request->user(), $appointment)) {
             abort(403, 'Invalid calendar invite token.');
         }
 
         $icsContent = $this->icsDriver->generateForAppointment($appointment);
+        $safeCode = preg_replace('/[^A-Za-z0-9_-]/', '', (string) $appointment->reference_code) ?: 'invite';
 
         return response($icsContent, 200, [
             'Content-Type' => 'text/calendar; charset=utf-8',
-            'Content-Disposition' => 'attachment; filename="appointment-' . $appointment->reference_code . '.ics"',
+            'Content-Disposition' => 'attachment; filename="appointment-'.$safeCode.'.ics"',
         ]);
     }
 
@@ -127,9 +148,16 @@ class PublicBookingController extends Controller
     public function cancel(Request $request, string $referenceCode): JsonResponse
     {
         $appointment = Appointment::where('reference_code', $referenceCode)->firstOrFail();
-        $token = $request->input('manage_token');
+        $token = (string) $request->input('manage_token', '');
+        $hasValidToken = $token !== ''
+            && is_string($appointment->manage_token)
+            && $appointment->manage_token !== ''
+            && hash_equals($appointment->manage_token, $token);
 
-        if ($appointment->manage_token !== $token && (! auth()->check() || auth()->id() !== $appointment->customer_user_id)) {
+        $user = $request->user();
+        $isOwner = $user !== null && $appointment->customer_user_id !== null && (int) $user->getKey() === (int) $appointment->customer_user_id;
+
+        if (! $hasValidToken && ! $isOwner) {
             return response()->json(['success' => false, 'message' => 'Unauthorized cancellation request.'], 403);
         }
 
@@ -145,5 +173,27 @@ class PublicBookingController extends Controller
         } catch (\Throwable $e) {
             return response()->json(['success' => false, 'message' => $e->getMessage()], 422);
         }
+    }
+
+    protected function userCanAccessAppointment(mixed $user, Appointment $appointment): bool
+    {
+        if (! is_object($user)) {
+            return false;
+        }
+
+        $userId = method_exists($user, 'getKey') ? (int) $user->getKey() : 0;
+
+        if ($userId > 0 && (
+            ($appointment->customer_user_id !== null && (int) $appointment->customer_user_id === $userId)
+            || ($appointment->host_user_id !== null && (int) $appointment->host_user_id === $userId)
+        )) {
+            return true;
+        }
+
+        if (method_exists($user, 'hasAnyRole') && $user->hasAnyRole(['super_admin', 'super-admin', 'admin'])) {
+            return true;
+        }
+
+        return Gate::forUser($user)->allows('view', $appointment);
     }
 }
