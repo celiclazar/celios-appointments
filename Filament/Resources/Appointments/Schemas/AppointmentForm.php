@@ -2,6 +2,7 @@
 
 namespace Modules\Appointments\Filament\Resources\Appointments\Schemas;
 
+use Carbon\Carbon;
 use Filament\Forms\Components\DateTimePicker;
 use Filament\Forms\Components\KeyValue;
 use Filament\Forms\Components\Select;
@@ -9,6 +10,8 @@ use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Section;
+use Filament\Schemas\Components\Utilities\Get;
+use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Schema;
 use Modules\Appointments\Models\Appointment;
 use Modules\Appointments\Models\AppointmentType;
@@ -17,6 +20,26 @@ class AppointmentForm
 {
     public static function configure(Schema $schema): Schema
     {
+        $syncEndTime = static function (Get $get, Set $set): void {
+            $startAt = $get('start_at');
+            $typeId = $get('appointment_type_id');
+            if (blank($startAt) || blank($typeId)) {
+                return;
+            }
+
+            $type = AppointmentType::find($typeId);
+            if (! $type) {
+                return;
+            }
+
+            try {
+                $duration = max(1, (int) ($type->duration_minutes ?: 30));
+                $set('end_at', Carbon::parse($startAt)->addMinutes($duration)->toDateTimeString());
+            } catch (\Throwable) {
+                // Ignore invalid intermediate input
+            }
+        };
+
         return $schema
             ->columns(1)
             ->components([
@@ -30,7 +53,8 @@ class AppointmentForm
                                     ->relationship('appointmentType', 'slug')
                                     ->getOptionLabelFromRecordUsing(fn (AppointmentType $record) => $record->displayTitle())
                                     ->required()
-                                    ->live(),
+                                    ->live()
+                                    ->afterStateUpdated($syncEndTime),
 
                                 Select::make('host_user_id')
                                     ->label(__('appointments.host_staff'))
@@ -41,13 +65,7 @@ class AppointmentForm
 
                                 Select::make('status')
                                     ->label(__('appointments.status'))
-                                    ->options([
-                                        Appointment::STATUS_PENDING => __('appointments.status_pending'),
-                                        Appointment::STATUS_CONFIRMED => __('appointments.status_confirmed'),
-                                        Appointment::STATUS_COMPLETED => __('appointments.status_completed'),
-                                        Appointment::STATUS_CANCELLED => __('appointments.status_cancelled'),
-                                        Appointment::STATUS_NO_SHOW => __('appointments.status_no_show'),
-                                    ])
+                                    ->options(Appointment::statuses())
                                     ->default(Appointment::STATUS_CONFIRMED)
                                     ->required(),
                             ]),
@@ -56,17 +74,21 @@ class AppointmentForm
                             ->schema([
                                 DateTimePicker::make('start_at')
                                     ->label(__('appointments.start_time'))
+                                    ->live()
+                                    ->afterStateUpdated($syncEndTime)
                                     ->required(),
 
                                 DateTimePicker::make('end_at')
                                     ->label(__('appointments.end_time'))
+                                    ->after('start_at')
                                     ->required(),
                             ]),
 
                         TextInput::make('meeting_url')
                             ->label(__('appointments.meeting_link'))
                             ->placeholder('e.g. Google Meet or Zoom link')
-                            ->url(),
+                            ->url()
+                            ->maxLength(500),
                     ]),
 
                 Section::make(__('appointments.customer_information'))
@@ -99,7 +121,8 @@ class AppointmentForm
 
                         Textarea::make('customer_notes')
                             ->label(__('appointments.customer_notes'))
-                            ->rows(2),
+                            ->rows(2)
+                            ->maxLength(2000),
                     ]),
 
                 Section::make(__('appointments.internal_intake_data'))
@@ -108,7 +131,8 @@ class AppointmentForm
                     ->schema([
                         Textarea::make('admin_notes')
                             ->label(__('appointments.admin_internal_notes'))
-                            ->rows(3),
+                            ->rows(3)
+                            ->maxLength(5000),
 
                         KeyValue::make('intake_data')
                             ->label(__('appointments.intake_responses')),

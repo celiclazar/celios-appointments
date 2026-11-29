@@ -12,13 +12,21 @@ use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Tabs;
 use Filament\Schemas\Components\Tabs\Tab;
+use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Schema;
 
 class AppointmentTypeForm
 {
     public static function configure(Schema $schema): Schema
     {
-        $locales = ['en' => 'English', 'sr' => 'Serbian', 'it' => 'Italian'];
+        $locales = function_exists('active_locales')
+            ? active_locales()
+            : ['en' => 'English', 'sr' => 'Serbian', 'it' => 'Italian'];
+        $defaultLocale = function_exists('default_locale') ? default_locale() : 'en';
+
+        if (! array_key_exists($defaultLocale, $locales)) {
+            $defaultLocale = (string) array_key_first($locales);
+        }
 
         return $schema
             ->columns(1)
@@ -30,7 +38,7 @@ class AppointmentTypeForm
                             ->tabs(collect($locales)->map(fn ($name, $code) => Tab::make($name)->schema([
                                 TextInput::make("title.{$code}")
                                     ->label(__('appointments.title')." ({$name})")
-                                    ->required($code === 'en')
+                                    ->required($code === $defaultLocale)
                                     ->maxLength(255),
 
                                 Textarea::make("description.{$code}")
@@ -43,6 +51,7 @@ class AppointmentTypeForm
                                 TextInput::make('slug')
                                     ->label(__('appointments.slug'))
                                     ->unique(ignoreRecord: true)
+                                    ->maxLength(255)
                                     ->required(),
 
                                 ColorPicker::make('color')
@@ -63,27 +72,35 @@ class AppointmentTypeForm
                             ->schema([
                                 TextInput::make('duration_minutes')
                                     ->label(__('appointments.duration_minutes'))
-                                    ->numeric()
+                                    ->integer()
+                                    ->minValue(1)
+                                    ->maxValue(1440)
                                     ->default(30)
                                     ->suffix('min')
                                     ->required(),
 
                                 TextInput::make('slot_step_minutes')
                                     ->label(__('appointments.slot_step_minutes'))
-                                    ->numeric()
+                                    ->integer()
+                                    ->minValue(1)
+                                    ->maxValue(1440)
                                     ->default(30)
                                     ->suffix('min')
                                     ->required(),
 
                                 TextInput::make('buffer_before_minutes')
                                     ->label(__('appointments.buffer_before'))
-                                    ->numeric()
+                                    ->integer()
+                                    ->minValue(0)
+                                    ->maxValue(720)
                                     ->default(0)
                                     ->suffix('min'),
 
                                 TextInput::make('buffer_after_minutes')
                                     ->label(__('appointments.buffer_after'))
-                                    ->numeric()
+                                    ->integer()
+                                    ->minValue(0)
+                                    ->maxValue(720)
                                     ->default(10)
                                     ->suffix('min'),
                             ]),
@@ -97,18 +114,22 @@ class AppointmentTypeForm
                                 TextInput::make('price')
                                     ->label(__('appointments.price'))
                                     ->numeric()
-                                    ->prefix('€'),
+                                    ->minValue(0)
+                                    ->suffix(fn (Get $get) => strtoupper((string) ($get('currency') ?: 'EUR'))),
 
                                 TextInput::make('currency')
                                     ->label(__('appointments.currency'))
                                     ->default('EUR')
+                                    ->live()
                                     ->maxLength(3),
 
                                 TextInput::make('capacity')
                                     ->label(__('appointments.capacity'))
-                                    ->numeric()
+                                    ->integer()
+                                    ->minValue(1)
+                                    ->maxValue(1000)
                                     ->default(1)
-                                    ->helperText('1 for private/1-on-1, or > 1 for group sessions'),
+                                    ->helperText(__('appointments.capacity_helper')),
 
                                 Toggle::make('requires_confirmation')
                                     ->label(__('appointments.requires_confirmation'))
@@ -131,7 +152,8 @@ class AppointmentTypeForm
 
                                 TextInput::make('location_details')
                                     ->label(__('appointments.location_details'))
-                                    ->placeholder('Physical address, phone number, or meeting details'),
+                                    ->placeholder('Physical address, phone number, or meeting details')
+                                    ->maxLength(1000),
                             ]),
                     ]),
 
@@ -143,19 +165,23 @@ class AppointmentTypeForm
                             ->schema([
                                 TextInput::make('min_booking_notice_hours')
                                     ->label(__('appointments.min_notice'))
-                                    ->numeric()
+                                    ->integer()
+                                    ->minValue(0)
                                     ->default(2)
                                     ->suffix('hours'),
 
                                 TextInput::make('max_booking_ahead_days')
                                     ->label(__('appointments.max_ahead'))
-                                    ->numeric()
+                                    ->integer()
+                                    ->minValue(1)
+                                    ->maxValue(730)
                                     ->default(60)
                                     ->suffix('days'),
 
                                 TextInput::make('cancellation_cutoff_hours')
                                     ->label(__('appointments.cancellation_cutoff'))
-                                    ->numeric()
+                                    ->integer()
+                                    ->minValue(0)
                                     ->default(24)
                                     ->suffix('hours'),
                             ]),
@@ -175,6 +201,7 @@ class AppointmentTypeForm
 
                                 TextInput::make('key')
                                     ->label(__('appointments.field_key'))
+                                    ->alphaDash()
                                     ->required(),
 
                                 Select::make('type')
@@ -186,11 +213,20 @@ class AppointmentTypeForm
                                         'checkbox' => 'Checkbox',
                                     ])
                                     ->default('text')
+                                    ->live()
                                     ->required(),
 
                                 Toggle::make('is_required')
                                     ->label(__('appointments.is_required'))
                                     ->default(false),
+
+                                Textarea::make('options')
+                                    ->label(__('appointments.field_options'))
+                                    ->helperText(__('appointments.field_options_helper'))
+                                    ->rows(3)
+                                    ->columnSpanFull()
+                                    ->visible(fn (Get $get) => $get('type') === 'select')
+                                    ->required(fn (Get $get) => $get('type') === 'select'),
                             ])
                             ->columns(4)
                             ->addActionLabel(__('appointments.add_field')),

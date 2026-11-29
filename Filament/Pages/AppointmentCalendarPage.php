@@ -20,7 +20,7 @@ class AppointmentCalendarPage extends Page
 
     protected static ?string $slug = 'appointments/calendar';
 
-    protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-calendar-days';
+    protected static string|BackedEnum|null $navigationIcon = null;
 
     protected static ?int $navigationSort = 1;
 
@@ -90,23 +90,26 @@ class AppointmentCalendarPage extends Page
     {
         return [
             Action::make('createAppointment')
-                ->label(__('appointments.new_appointment') ?? 'New Appointment')
+                ->label(__('appointments.new_appointment'))
                 ->icon('heroicon-o-plus')
                 ->color('primary')
+                ->visible(fn () => AppointmentResource::canCreate())
                 ->url(AppointmentResource::getUrl('create')),
 
             Action::make('mySchedule')
-                ->label(__('appointments.my_schedule') ?? 'My Schedule')
+                ->label(__('appointments.my_schedule'))
                 ->icon('heroicon-o-clock')
                 ->color('gray')
                 ->outlined()
+                ->visible(fn () => MySchedulePage::canAccess())
                 ->url(MySchedulePage::getUrl()),
 
             Action::make('listAppointments')
-                ->label(__('appointments.appointments') ?? 'All Appointments')
+                ->label(__('appointments.appointments'))
                 ->icon('heroicon-o-list-bullet')
                 ->color('gray')
                 ->outlined()
+                ->visible(fn () => AppointmentResource::canViewAny())
                 ->url(AppointmentResource::getUrl('index')),
         ];
     }

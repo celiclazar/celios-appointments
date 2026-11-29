@@ -18,14 +18,14 @@ class GoogleOAuthController extends Controller
     public function redirect(Request $request, GoogleCalendarDriver $driver): RedirectResponse
     {
         $userId = auth()->id();
-        if (! $userId) {
+        if (! $userId || ! MySchedulePage::canAccess()) {
             abort(403, 'Unauthorized');
         }
 
         if (! $driver->isConfigured()) {
             Notification::make()
-                ->title('Google Calendar credentials missing')
-                ->body('Please configure GOOGLE_CALENDAR_CLIENT_ID and GOOGLE_CALENDAR_CLIENT_SECRET before connecting.')
+                ->title(__('appointments.google_credentials_missing_title'))
+                ->body(__('appointments.google_not_configured_notice'))
                 ->danger()
                 ->send();
 
@@ -43,13 +43,13 @@ class GoogleOAuthController extends Controller
 
     public function callback(Request $request, GoogleCalendarDriver $driver): RedirectResponse
     {
-        $targetUrl = MySchedulePage::getUrl();
         $authenticatedUserId = auth()->id();
 
-        if (! $authenticatedUserId) {
+        if (! $authenticatedUserId || ! MySchedulePage::canAccess()) {
             abort(403, 'Unauthorized');
         }
 
+        $targetUrl = MySchedulePage::getUrl();
         $expectedState = $request->session()->pull(self::STATE_SESSION_KEY);
         $providedState = (string) $request->query('state', '');
 
@@ -121,11 +121,20 @@ class GoogleOAuthController extends Controller
         }
     }
 
-    public function disconnect(Request $request): RedirectResponse
+    public function disconnect(Request $request, GoogleCalendarDriver $driver): RedirectResponse
     {
         $userId = auth()->id();
-        if ($userId) {
-            AppointmentCalendarConnection::where('user_id', $userId)->where('provider', 'google')->delete();
+        if (! $userId || ! MySchedulePage::canAccess()) {
+            abort(403, 'Unauthorized');
+        }
+
+        $connection = AppointmentCalendarConnection::where('user_id', $userId)
+            ->where('provider', 'google')
+            ->first();
+
+        if ($connection) {
+            $driver->revokeToken($connection);
+            $connection->delete();
         }
 
         Notification::make()

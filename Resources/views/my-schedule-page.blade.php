@@ -39,6 +39,23 @@
                             Calendar: {{ $connection->calendar_id }}
                         </p>
                     @endif
+                    @if ($connection && ! $needsReauth)
+                        <div class="pt-2 flex flex-wrap items-center gap-2">
+                            <label for="google_sync_mode" class="text-xs font-medium text-gray-600 dark:text-gray-400">
+                                {{ __('appointments.sync_mode') }}:
+                            </label>
+                            <select
+                                id="google_sync_mode"
+                                wire:model="googleSyncMode"
+                                wire:change="updateGoogleSyncMode"
+                                class="rounded-lg border-gray-300 bg-white px-2.5 py-1 text-xs text-gray-800 shadow-sm focus:border-primary-500 focus:ring-primary-500 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200"
+                            >
+                                @foreach (\Modules\Appointments\Models\AppointmentCalendarConnection::syncModes() as $modeKey => $modeLabel)
+                                    <option value="{{ $modeKey }}">{{ $modeLabel }}</option>
+                                @endforeach
+                            </select>
+                        </div>
+                    @endif
                     @if ($connection && $needsReauth)
                         <div class="mt-2 flex items-start gap-2 rounded-lg bg-amber-50 px-3 py-2 text-xs font-medium text-amber-800 dark:bg-amber-950/40 dark:text-amber-300 border border-amber-200 dark:border-amber-800/50">
                             <svg class="h-4 w-4 shrink-0 mt-0.5 text-amber-600 dark:text-amber-400" viewBox="0 0 20 20" fill="currentColor">
@@ -52,7 +69,7 @@
                             <svg class="h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" viewBox="0 0 20 20" fill="currentColor">
                                 <path fill-rule="evenodd" d="M8.485 2.495c.673-1.167 2.357-1.167 3.03 0l6.28 10.875c.673 1.167-.17 2.625-1.516 2.625H3.72c-1.347 0-2.189-1.458-1.515-2.625L8.485 2.495ZM10 5a.75.75 0 0 1 .75.75v3.5a.75.75 0 0 1-1.5 0v-3.5A.75.75 0 0 1 10 5Zm0 9a1 1 0 1 0 0-2 1 1 0 0 0 0 2Z" clip-rule="evenodd"/>
                             </svg>
-                            <span>{{ __('appointments.google_not_configured_notice') ?? 'Google credentials missing. Please set GOOGLE_CALENDAR_CLIENT_ID and GOOGLE_CALENDAR_CLIENT_SECRET in your .env file.' }}</span>
+                            <span>{{ __('appointments.google_not_configured_notice') }}</span>
                         </div>
                     @endif
                 </div>

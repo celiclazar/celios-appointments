@@ -12,11 +12,11 @@ return [
     'default_buffer_after' => 10, // buffer time in minutes after appointment
     'min_booking_notice_hours' => 2, // minimum hours before slot can be booked
     'max_booking_ahead_days' => 60, // maximum days ahead appointments can be booked
-    'cancellation_cutoff_hours' => 24, // hours before start when cancellation is allowed
+    'cancellation_cutoff_hours' => 24, // hours before start when customer cancellation/reschedule is allowed
 
     /*
     |--------------------------------------------------------------------------
-    | Default Business Working Hours (Fallback when no staff schedule is set)
+    | Default Business Working Hours (Fallback ONLY when no schedule exists)
     |--------------------------------------------------------------------------
     | 0 = Sunday, 1 = Monday, ..., 6 = Saturday
     */
@@ -46,13 +46,42 @@ return [
             ],
             // Automatically generate Google Meet link when creating an event
             'auto_create_meet' => env('GOOGLE_CALENDAR_AUTO_MEET', true),
+            'connect_timeout' => (int) env('GOOGLE_CALENDAR_CONNECT_TIMEOUT', 5),
+            'timeout' => (int) env('GOOGLE_CALENDAR_TIMEOUT', 10),
         ],
+    ],
 
-        'outlook' => [
-            'client_id' => env('OUTLOOK_CALENDAR_CLIENT_ID', ''),
-            'client_secret' => env('OUTLOOK_CALENDAR_CLIENT_SECRET', ''),
-            'redirect_uri' => env('OUTLOOK_CALENDAR_REDIRECT_URI', env('APP_URL').'/admin/appointments/oauth/outlook/callback'),
-        ],
+    /*
+    |--------------------------------------------------------------------------
+    | Admin Calendar Widget Display
+    |--------------------------------------------------------------------------
+    */
+    'calendar_widget' => [
+        'slot_min_time' => '00:00:00',
+        'slot_max_time' => '24:00:00',
+        'scroll_time' => '08:00:00',
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Notifications
+    |--------------------------------------------------------------------------
+    */
+    'notifications' => [
+        'enabled' => env('APPOINTMENTS_NOTIFICATIONS_ENABLED', true),
+        'notify_customer' => true,
+        'notify_host' => true,
+        'host_channels' => ['mail', 'database'],
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | REST API Settings
+    |--------------------------------------------------------------------------
+    */
+    'api' => [
+        // Set to true to require Sanctum authentication even on POST /api/v1/appointments/{slug}/book
+        'require_auth_for_booking' => env('APPOINTMENTS_API_REQUIRE_AUTH', false),
     ],
 
     /*
@@ -62,6 +91,5 @@ return [
     */
     'integrations' => [
         'auto_sync_crm_lead' => true,
-        'require_payment_if_priced' => true,
     ],
 ];

@@ -7,6 +7,7 @@ use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Toggle;
 use Filament\Schemas\Components\Grid;
 use Modules\Appointments\Models\AppointmentType;
+use Modules\Appointments\Services\AvailabilityService;
 
 class AppointmentBookingBlock
 {
@@ -26,19 +27,35 @@ class AppointmentBookingBlock
             })
             ->icon('heroicon-o-calendar-days')
             ->schema([
-                Select::make('appointment_type_id')
-                    ->label(__('appointments.select_appointment_type'))
-                    ->options(function () {
-                        return AppointmentType::query()
-                            ->where('is_active', true)
-                            ->get()
-                            ->mapWithKeys(fn (AppointmentType $t) => [$t->id => $t->displayTitle()])
-                            ->all();
-                    })
-                    ->searchable()
-                    ->preload()
-                    ->placeholder(__('appointments.all_types_or_picker'))
-                    ->helperText(__('appointments.leave_empty_for_all')),
+                Grid::make(2)
+                    ->schema([
+                        Select::make('appointment_type_id')
+                            ->label(__('appointments.select_appointment_type'))
+                            ->options(function () {
+                                return AppointmentType::query()
+                                    ->where('is_active', true)
+                                    ->get()
+                                    ->mapWithKeys(fn (AppointmentType $t) => [$t->id => $t->displayTitle()])
+                                    ->all();
+                            })
+                            ->searchable()
+                            ->preload()
+                            ->placeholder(__('appointments.all_types_or_picker'))
+                            ->helperText(__('appointments.leave_empty_for_all')),
+
+                        Select::make('host_user_id')
+                            ->label(__('appointments.host_staff'))
+                            ->options(function () {
+                                return app(AvailabilityService::class)
+                                    ->getEligibleHosts()
+                                    ->pluck('name', 'id')
+                                    ->all();
+                            })
+                            ->searchable()
+                            ->preload()
+                            ->placeholder(__('appointments.unassigned'))
+                            ->helperText(__('appointments.leave_empty_for_any_host')),
+                    ]),
 
                 Grid::make(2)
                     ->schema([

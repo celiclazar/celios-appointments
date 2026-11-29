@@ -71,7 +71,7 @@ return new class extends Migration
         if (! Schema::hasTable('appointments')) {
             Schema::create('appointments', function (Blueprint $table) {
                 $table->id();
-                $table->string('reference_code')->unique()->index();
+                $table->string('reference_code')->unique();
                 $table->foreignId('appointment_type_id')->constrained('appointment_types')->cascadeOnDelete();
                 $table->foreignId('host_user_id')->nullable()->constrained('users')->nullOnDelete();
                 $table->foreignId('customer_user_id')->nullable()->constrained('users')->nullOnDelete();

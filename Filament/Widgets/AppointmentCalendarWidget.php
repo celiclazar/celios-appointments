@@ -5,10 +5,16 @@ namespace Modules\Appointments\Filament\Widgets;
 use Carbon\Carbon;
 use Celios\Core\Filament\Traits\HasWidgetToggle;
 use Filament\Actions\Action;
+use Filament\Actions\DeleteAction;
+use Filament\Actions\EditAction;
+use Filament\Notifications\Notification;
 use Filament\Support\Colors\Color;
 use Filament\Support\Icons\Heroicon;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Js;
 use Illuminate\Support\Str;
 use Modules\Appointments\Drivers\GoogleCalendarDriver;
 use Modules\Appointments\Filament\Resources\Appointments\AppointmentResource;
@@ -36,25 +42,48 @@ class AppointmentCalendarWidget extends FullCalendarWidget
 
     protected ?string $endAttribute = 'end_at';
 
+    protected function getEloquentQuery(): Builder
+    {
+        $query = parent::getEloquentQuery();
+        $user = auth()->user();
+
+        if (! $user) {
+            return $query->whereRaw('1 = 0');
+        }
+
+        // Users without global ViewAny:Appointment only see their own hosted appointments
+        if (! Gate::forUser($user)->allows('viewAny', Appointment::class)) {
+            $query->where('host_user_id', $user->getAuthIdentifier());
+        }
+
+        return $query;
+    }
+
     public function fetchEvents(FetchInfo $info): iterable
     {
+        $user = auth()->user();
+        if (! $user) {
+            return [];
+        }
+
         $start = Carbon::parse($info->start);
         $end = Carbon::parse($info->end);
 
-        $appointments = Appointment::query()
+        // Proper overlap query (catches events starting before $start or ending after $end)
+        $appointments = $this->getEloquentQuery()
             ->with(['appointmentType', 'hostUser'])
-            ->where('start_at', '>=', $start)
-            ->where('end_at', '<=', $end)
+            ->where('start_at', '<', $end)
+            ->where('end_at', '>', $start)
             ->where('status', '!=', Appointment::STATUS_CANCELLED)
             ->get();
 
-        $events = $appointments->map(function (Appointment $record) {
-            $typeTitle = $record->appointmentType?->displayTitle() ?: 'Appointment';
+        $events = $appointments->map(function (Model $record) {
+            /** @var Appointment $record */
+            $typeTitle = $record->appointmentType?->displayTitle() ?: __('appointments.appointment_single');
             $statusIcon = $record->isPending() ? '⏳ ' : '';
             $hostName = $record->hostUser ? " • {$record->hostUser->name}" : '';
             $title = "{$statusIcon}{$record->customer_name} ({$typeTitle}){$hostName}";
 
-            // Filament colors: must be a registered color or a Color::hex() palette array
             $color = 'primary';
             if ($record->isPending()) {
                 $color = 'warning';
@@ -66,63 +95,67 @@ class AppointmentCalendarWidget extends FullCalendarWidget
                     : $hex;
             }
 
+            $isMutable = $record->isActiveBooking() && Gate::allows('update', $record);
+
             return EventData::make()
                 ->id($record->id)
                 ->title($title)
                 ->start($record->start_at)
                 ->end($record->end_at)
-                ->color($color);
+                ->color($color)
+                ->extraProperties([
+                    'editable' => $isMutable,
+                    'startEditable' => $isMutable,
+                    'durationEditable' => $isMutable,
+                ]);
         })->all();
 
-        // Fetch external Google Calendar events for hosts with connected accounts
+        // Privacy & performance guard: ONLY fetch external Google Calendar events for the authenticated user
         $syncedEventIds = $appointments->pluck('external_event_id')->filter()->flip()->all();
 
         try {
-            $connections = AppointmentCalendarConnection::query()
+            $connection = AppointmentCalendarConnection::query()
+                ->where('user_id', $user->getAuthIdentifier())
                 ->where('provider', 'google')
                 ->with('user')
-                ->get();
+                ->first();
 
-            if ($connections->isNotEmpty()) {
+            if ($connection && $connection->canPull() && $connection->isActive()) {
                 /** @var GoogleCalendarDriver $driver */
                 $driver = app(GoogleCalendarDriver::class);
+                $googleEvents = $driver->getEvents((int) $connection->user_id, $start, $end);
+                $userName = $connection->user?->name;
+                $userSuffix = $userName ? " ({$userName})" : '';
 
-                foreach ($connections as $connection) {
-                    $googleEvents = $driver->getEvents($connection->user_id, $start, $end);
-                    $userName = $connection->user?->name;
-                    $userSuffix = $userName ? " ({$userName})" : '';
-
-                    foreach ($googleEvents as $gEvent) {
-                        // Skip if already represented by a local appointment
-                        if (isset($syncedEventIds[$gEvent['id']])) {
-                            continue;
-                        }
-
-                        $eventData = EventData::make()
-                            ->id('google_'.$gEvent['id'])
-                            ->title('📅 '.$gEvent['summary'].$userSuffix)
-                            ->start($gEvent['start'])
-                            ->end($gEvent['end'])
-                            ->allDay($gEvent['allDay'] ?? false)
-                            ->color('info')
-                            ->extraProperties([
-                                'editable' => false,
-                                'startEditable' => false,
-                                'durationEditable' => false,
-                            ]);
-
-                        if (! empty($gEvent['htmlLink'])) {
-                            $eventData->url($gEvent['htmlLink'], true);
-                        }
-
-                        if (! empty($gEvent['description'])) {
-                            $eventData->tooltip($gEvent['summary']."\n".Str::limit($gEvent['description'], 120));
-                        } else {
-                            $eventData->tooltip($gEvent['summary'].$userSuffix.' (Google Calendar)');
-                        }
-
-                        $events[] = $eventData;
+                foreach ($googleEvents as $gEvent) {
+                    if (isset($syncedEventIds[$gEvent['id']])) {
+                        continue;
                     }
+
+                    $eventData = EventData::make()
+                        ->id('google_'.$gEvent['id'])
+                        ->title('📅 '.$gEvent['summary'].$userSuffix)
+                        ->start($gEvent['start'])
+                        ->end($gEvent['end'])
+                        ->allDay($gEvent['allDay'] ?? false)
+                        ->color('info')
+                        ->extraProperties([
+                            'editable' => false,
+                            'startEditable' => false,
+                            'durationEditable' => false,
+                        ]);
+
+                    if (! empty($gEvent['htmlLink']) && preg_match('#^https://#i', (string) $gEvent['htmlLink']) === 1) {
+                        $eventData->url($gEvent['htmlLink'], true);
+                    }
+
+                    if (! empty($gEvent['description'])) {
+                        $eventData->tooltip($gEvent['summary']."\n".Str::limit($gEvent['description'], 120));
+                    } else {
+                        $eventData->tooltip($gEvent['summary'].$userSuffix.' (Google Calendar)');
+                    }
+
+                    $events[] = $eventData;
                 }
             }
         } catch (\Throwable $e) {
@@ -142,13 +175,13 @@ class AppointmentCalendarWidget extends FullCalendarWidget
                 'center' => 'title',
                 'right' => 'dayGridMonth,timeGridWeek,timeGridDay,listWeek zoomOut,zoomFit,zoomIn fullScreen',
             ],
-            'slotMinTime' => '07:00:00',
-            'slotMaxTime' => '21:00:00',
-            'scrollTime' => '08:00:00',
+            'slotMinTime' => (string) config('appointments.calendar_widget.slot_min_time', '00:00:00'),
+            'slotMaxTime' => (string) config('appointments.calendar_widget.slot_max_time', '24:00:00'),
+            'scrollTime' => (string) config('appointments.calendar_widget.scroll_time', '08:00:00'),
             'slotDuration' => '00:30:00',
             'snapDuration' => '00:15:00',
             'slotLabelInterval' => '01:00',
-            'allDaySlot' => false,
+            'allDaySlot' => true,
             'nowIndicator' => true,
             'navLinks' => true,
             'expandRows' => true,
@@ -172,8 +205,8 @@ class AppointmentCalendarWidget extends FullCalendarWidget
         return [
             CalendarTool::make('zoomOut')
                 ->icon(Heroicon::MagnifyingGlassMinus)
-                ->label(__('appointments.zoom_out') ?? 'Zoom Out')
-                ->tooltipJsExpression("'Zoom Out (-)'")
+                ->label(__('appointments.zoom_out'))
+                ->tooltipJsExpression(Js::from(__('appointments.zoom_out').' (-)')->toHtml())
                 ->jsHandler(<<<'JS'
                     (function(btn) {
                         let fc = window.Alpine?.raw(calendar) || calendar;
@@ -200,8 +233,8 @@ class AppointmentCalendarWidget extends FullCalendarWidget
 
             CalendarTool::make('zoomFit')
                 ->icon(Heroicon::ArrowsPointingIn)
-                ->label(__('appointments.zoom_fit') ?? 'Fit Screen')
-                ->tooltipJsExpression("'Fit Screen (reset)'")
+                ->label(__('appointments.zoom_fit'))
+                ->tooltipJsExpression(Js::from(__('appointments.zoom_fit'))->toHtml())
                 ->jsHandler(<<<'JS'
                     (function(btn) {
                         let fc = window.Alpine?.raw(calendar) || calendar;
@@ -220,8 +253,8 @@ class AppointmentCalendarWidget extends FullCalendarWidget
 
             CalendarTool::make('zoomIn')
                 ->icon(Heroicon::MagnifyingGlassPlus)
-                ->label(__('appointments.zoom_in') ?? 'Zoom In')
-                ->tooltipJsExpression("'Zoom In (+)'")
+                ->label(__('appointments.zoom_in'))
+                ->tooltipJsExpression(Js::from(__('appointments.zoom_in').' (+)')->toHtml())
                 ->jsHandler(<<<'JS'
                     (function(btn) {
                         let fc = window.Alpine?.raw(calendar) || calendar;
@@ -247,8 +280,8 @@ class AppointmentCalendarWidget extends FullCalendarWidget
 
             CalendarTool::make('fullScreen')
                 ->icon(Heroicon::ArrowsPointingOut)
-                ->label(__('appointments.fullscreen') ?? 'Fullscreen')
-                ->tooltipJsExpression("'Toggle Fullscreen'")
+                ->label(__('appointments.fullscreen'))
+                ->tooltipJsExpression(Js::from(__('appointments.fullscreen'))->toHtml())
                 ->jsHandler(<<<'JS'
                     (function(btn) {
                         let section = btn.closest('.fi-section') || document.querySelector('.fi-section') || document.documentElement;
@@ -306,10 +339,30 @@ class AppointmentCalendarWidget extends FullCalendarWidget
     {
         return [
             Action::make('createAppointment')
-                ->label(__('appointments.new_appointment') ?? 'New Appointment')
+                ->label(__('appointments.new_appointment'))
                 ->icon('heroicon-o-plus')
                 ->color('primary')
+                ->visible(fn () => AppointmentResource::canCreate())
                 ->url(AppointmentResource::getUrl('create')),
+        ];
+    }
+
+    protected function modalActions(): array
+    {
+        return [
+            EditAction::make()
+                ->cancelParentActions()
+                ->after(function (Appointment $record): void {
+                    $syncManager = app(CalendarSyncManager::class);
+                    if ($record->isCancelled()) {
+                        $syncManager->removeAppointment($record);
+                    } elseif ($record->isConfirmed()) {
+                        $syncManager->syncAppointment($record);
+                    }
+                }),
+
+            DeleteAction::make()
+                ->cancelParentActions(),
         ];
     }
 
@@ -348,11 +401,21 @@ class AppointmentCalendarWidget extends FullCalendarWidget
             return true;
         }
 
+        $record = $this->getEventRecord();
+        if (! $record instanceof Appointment || ! $record->isActiveBooking()) {
+            Notification::make()
+                ->title(__('appointments.cannot_move_inactive_appointment'))
+                ->warning()
+                ->send();
+
+            return true;
+        }
+
         $reverted = parent::onEventDrop($info);
 
         if (! $reverted && ! $this->shouldConfirmEventChanges()) {
-            $record = $this->getEventRecord();
-            if ($record instanceof Appointment && $record->isConfirmed()) {
+            $record->refresh();
+            if ($record->isConfirmed()) {
                 app(CalendarSyncManager::class)->syncAppointment($record);
             }
         }
@@ -366,11 +429,21 @@ class AppointmentCalendarWidget extends FullCalendarWidget
             return true;
         }
 
+        $record = $this->getEventRecord();
+        if (! $record instanceof Appointment || ! $record->isActiveBooking()) {
+            Notification::make()
+                ->title(__('appointments.cannot_move_inactive_appointment'))
+                ->warning()
+                ->send();
+
+            return true;
+        }
+
         $reverted = parent::onEventResize($info);
 
         if (! $reverted && ! $this->shouldConfirmEventChanges()) {
-            $record = $this->getEventRecord();
-            if ($record instanceof Appointment && $record->isConfirmed()) {
+            $record->refresh();
+            if ($record->isConfirmed()) {
                 app(CalendarSyncManager::class)->syncAppointment($record);
             }
         }

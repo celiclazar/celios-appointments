@@ -14,6 +14,7 @@ class CalendarSyncManager
 {
     protected Application $app;
 
+    /** @var array<string, CalendarDriverInterface> */
     protected array $drivers = [];
 
     public function __construct(Application $app)
@@ -23,7 +24,7 @@ class CalendarSyncManager
 
     public function driver(?string $name = null): CalendarDriverInterface
     {
-        $name = $name ?: config('appointments.calendar.default_driver', 'google');
+        $name = $name ?: (string) config('appointments.calendar.default_driver', 'google');
 
         if (! isset($this->drivers[$name])) {
             $this->drivers[$name] = $this->createDriver($name);
@@ -61,7 +62,7 @@ class CalendarSyncManager
         }
 
         try {
-            $this->driver('google')->createEvent($appointment);
+            $this->driver()->createEvent($appointment);
         } catch (\Throwable $e) {
             Log::warning('CalendarSyncManager: Failed to sync appointment', [
                 'appointment_id' => $appointment->id,
@@ -86,7 +87,7 @@ class CalendarSyncManager
         }
 
         try {
-            $this->driver('google')->updateEvent($appointment);
+            $this->driver($appointment->external_calendar_type ?: null)->updateEvent($appointment);
         } catch (\Throwable $e) {
             Log::warning('CalendarSyncManager: Failed to update appointment', [
                 'appointment_id' => $appointment->id,
@@ -105,7 +106,7 @@ class CalendarSyncManager
         }
 
         try {
-            $this->driver('google')->deleteEvent($appointment);
+            $this->driver($appointment->external_calendar_type ?: null)->deleteEvent($appointment);
         } catch (\Throwable $e) {
             Log::warning('CalendarSyncManager: Failed to remove appointment', [
                 'appointment_id' => $appointment->id,
@@ -116,11 +117,13 @@ class CalendarSyncManager
 
     /**
      * Fetch external busy intervals for a staff member.
+     *
+     * @return array<int, array{start: string, end: string}>
      */
     public function getBusyIntervals(int $userId, Carbon $start, Carbon $end): array
     {
         try {
-            return $this->driver('google')->getFreeBusy($userId, $start, $end);
+            return $this->driver()->getFreeBusy($userId, $start, $end);
         } catch (\Throwable $e) {
             return [];
         }

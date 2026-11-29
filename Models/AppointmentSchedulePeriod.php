@@ -23,6 +23,9 @@ class AppointmentSchedulePeriod extends Model
         'day_of_week' => 'integer',
     ];
 
+    /**
+     * @return BelongsTo<AppointmentSchedule, $this>
+     */
     public function schedule(): BelongsTo
     {
         return $this->belongsTo(AppointmentSchedule::class, 'schedule_id');
@@ -31,13 +34,13 @@ class AppointmentSchedulePeriod extends Model
     public function getDayNameAttribute(): string
     {
         $days = [
-            0 => 'Sunday',
-            1 => 'Monday',
-            2 => 'Tuesday',
-            3 => 'Wednesday',
-            4 => 'Thursday',
-            5 => 'Friday',
-            6 => 'Saturday',
+            0 => __('appointments.day_sunday'),
+            1 => __('appointments.day_monday'),
+            2 => __('appointments.day_tuesday'),
+            3 => __('appointments.day_wednesday'),
+            4 => __('appointments.day_thursday'),
+            5 => __('appointments.day_friday'),
+            6 => __('appointments.day_saturday'),
         ];
 
         return $days[$this->day_of_week] ?? 'Unknown';

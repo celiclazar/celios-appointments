@@ -9,6 +9,7 @@ use Illuminate\Http\Response;
 use Illuminate\Routing\Controller;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Validation\ValidationException;
 use Modules\Appointments\Drivers\IcsDriver;
 use Modules\Appointments\Models\Appointment;
 use Modules\Appointments\Models\AppointmentType;
@@ -42,11 +43,31 @@ class PublicBookingController extends Controller
             ], 422);
         }
 
-        $hostUserId = $request->query('host_user_id') ? (int) $request->query('host_user_id') : null;
+        $rawHostId = $request->query('host_user_id');
+        $hostUserId = null;
+
+        if ($rawHostId !== null && $rawHostId !== '') {
+            if (! is_numeric($rawHostId) || (int) $rawHostId <= 0 || ! $this->availabilityService->isHostEligible((int) $rawHostId)) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Selected staff member is not available.',
+                ], 422);
+            }
+
+            $hostUserId = (int) $rawHostId;
+        }
+
+        $schedule = $this->availabilityService->resolveSchedule($hostUserId);
+        $timezone = $this->availabilityService->resolveTimezone($schedule);
 
         $busyIntervals = [];
         if ($hostUserId) {
-            $busyIntervals = $this->calendarSyncManager->getBusyIntervals($hostUserId, $date->copy()->startOfDay(), $date->copy()->endOfDay());
+            $scheduleDay = Carbon::createFromFormat('Y-m-d', $date->format('Y-m-d'), $timezone);
+            $busyIntervals = $this->calendarSyncManager->getBusyIntervals(
+                $hostUserId,
+                $scheduleDay->copy()->startOfDay(),
+                $scheduleDay->copy()->endOfDay()
+            );
         }
 
         $slots = $this->availabilityService->getSlotsForDate($type, $date, $hostUserId, $busyIntervals);
@@ -54,12 +75,15 @@ class PublicBookingController extends Controller
         return response()->json([
             'appointment_type' => [
                 'id' => $type->id,
+                'slug' => $type->slug,
                 'title' => $type->displayTitle(),
                 'duration_minutes' => $type->duration_minutes,
                 'price' => $type->price,
                 'currency' => $type->currency,
+                'requires_confirmation' => $type->requires_confirmation,
             ],
             'date' => $date->toDateString(),
+            'timezone' => $timezone,
             'slots' => $slots->map(fn ($s) => $s->toArray())->values(),
         ]);
     }
@@ -72,15 +96,22 @@ class PublicBookingController extends Controller
         $type = AppointmentType::where('slug', $slug)->where('is_active', true)->firstOrFail();
 
         $validated = $request->validate([
-            'customer_name' => 'required|string|max:255',
-            'customer_email' => 'required|email|max:255',
-            'customer_phone' => 'nullable|string|max:50',
-            'start_at' => 'required|date',
-            'host_user_id' => 'nullable|exists:users,id',
-            'customer_notes' => 'nullable|string|max:1000',
-            'intake_data' => 'nullable|array',
+            'customer_name' => ['required', 'string', 'max:255'],
+            'customer_email' => ['required', 'email', 'max:255'],
+            'customer_phone' => ['nullable', 'string', 'max:50'],
+            'start_at' => ['required', 'date'],
+            'host_user_id' => ['nullable', 'integer', 'min:1'],
+            'customer_notes' => ['nullable', 'string', 'max:1000'],
+            'intake_data' => ['nullable', 'array', 'max:50'],
         ]);
 
+        if (! empty($validated['host_user_id']) && ! $this->availabilityService->isHostEligible((int) $validated['host_user_id'])) {
+            throw ValidationException::withMessages([
+                'host_user_id' => ['Selected staff member is not available for bookings.'],
+            ]);
+        }
+
+        $validated['intake_data'] = $type->validateAndFilterIntakeData((array) ($validated['intake_data'] ?? []));
         $validated['appointment_type_id'] = $type->id;
 
         // Auto-link registered user if logged in
@@ -124,12 +155,8 @@ class PublicBookingController extends Controller
     {
         $appointment = Appointment::where('reference_code', $referenceCode)->firstOrFail();
         $token = (string) $request->query('token', '');
-        $hasValidToken = $token !== ''
-            && is_string($appointment->manage_token)
-            && $appointment->manage_token !== ''
-            && hash_equals($appointment->manage_token, $token);
 
-        if (! $hasValidToken && ! $this->userCanAccessAppointment($request->user(), $appointment)) {
+        if (! $appointment->hasValidManageToken($token) && ! $this->userCanAccessAppointment($request->user(), $appointment)) {
             abort(403, 'Invalid calendar invite token.');
         }
 
@@ -143,35 +170,96 @@ class PublicBookingController extends Controller
     }
 
     /**
-     * Cancel an appointment via token.
+     * Cancel an appointment via manage token or authenticated owner.
      */
     public function cancel(Request $request, string $referenceCode): JsonResponse
     {
         $appointment = Appointment::where('reference_code', $referenceCode)->firstOrFail();
-        $token = (string) $request->input('manage_token', '');
-        $hasValidToken = $token !== ''
-            && is_string($appointment->manage_token)
-            && $appointment->manage_token !== ''
-            && hash_equals($appointment->manage_token, $token);
 
+        $validated = $request->validate([
+            'manage_token' => ['nullable', 'string', 'max:128'],
+            'cancellation_reason' => ['nullable', 'string', 'max:1000'],
+        ]);
+
+        $token = (string) ($validated['manage_token'] ?? '');
         $user = $request->user();
-        $isOwner = $user !== null && $appointment->customer_user_id !== null && (int) $user->getKey() === (int) $appointment->customer_user_id;
+        $isOwner = $user !== null
+            && $appointment->customer_user_id !== null
+            && (int) $user->getKey() === (int) $appointment->customer_user_id;
 
-        if (! $hasValidToken && ! $isOwner) {
+        if (! $appointment->hasValidManageToken($token) && ! $isOwner) {
             return response()->json(['success' => false, 'message' => 'Unauthorized cancellation request.'], 403);
         }
 
-        $reason = $request->input('cancellation_reason');
-
         try {
-            $this->bookingService->cancelBooking($appointment, $reason, 'customer');
+            $this->bookingService->cancelBooking($appointment, $validated['cancellation_reason'] ?? null, 'customer');
 
             return response()->json([
                 'success' => true,
                 'message' => 'Appointment has been cancelled.',
             ]);
-        } catch (\Throwable $e) {
+        } catch (\LogicException|\InvalidArgumentException $e) {
             return response()->json(['success' => false, 'message' => $e->getMessage()], 422);
+        } catch (\Throwable $e) {
+            Log::error('Appointment cancellation failed', [
+                'reference_code' => $referenceCode,
+                'exception' => $e->getMessage(),
+            ]);
+
+            return response()->json(['success' => false, 'message' => 'Unable to cancel appointment at this time.'], 500);
+        }
+    }
+
+    /**
+     * Reschedule an appointment via manage token or authenticated owner.
+     */
+    public function reschedule(Request $request, string $referenceCode): JsonResponse
+    {
+        $appointment = Appointment::where('reference_code', $referenceCode)->firstOrFail();
+
+        $validated = $request->validate([
+            'manage_token' => ['nullable', 'string', 'max:128'],
+            'start_at' => ['required', 'date'],
+        ]);
+
+        $token = (string) ($validated['manage_token'] ?? '');
+        $user = $request->user();
+        $isOwner = $user !== null
+            && $appointment->customer_user_id !== null
+            && (int) $user->getKey() === (int) $appointment->customer_user_id;
+
+        if (! $appointment->hasValidManageToken($token) && ! $isOwner) {
+            return response()->json(['success' => false, 'message' => 'Unauthorized reschedule request.'], 403);
+        }
+
+        try {
+            $updated = $this->bookingService->rescheduleBooking(
+                $appointment,
+                Carbon::parse($validated['start_at']),
+                'customer'
+            );
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Appointment rescheduled successfully.',
+                'appointment' => [
+                    'reference_code' => $updated->reference_code,
+                    'status' => $updated->status,
+                    'start_at' => $updated->start_at->toIso8601String(),
+                    'end_at' => $updated->end_at->toIso8601String(),
+                    'meeting_url' => $updated->meeting_url,
+                ],
+                'calendar_links' => $this->icsDriver->getAddToCalendarLinks($updated),
+            ]);
+        } catch (\LogicException|\InvalidArgumentException $e) {
+            return response()->json(['success' => false, 'message' => $e->getMessage()], 422);
+        } catch (\Throwable $e) {
+            Log::error('Appointment reschedule failed', [
+                'reference_code' => $referenceCode,
+                'exception' => $e->getMessage(),
+            ]);
+
+            return response()->json(['success' => false, 'message' => 'Unable to reschedule appointment at this time.'], 500);
         }
     }
 

@@ -24,7 +24,7 @@ class AppointmentResource extends Resource
 
     protected static ?string $slug = 'appointments';
 
-    protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-calendar';
+    protected static string|BackedEnum|null $navigationIcon = null;
 
     protected static ?int $navigationSort = 2;
 
@@ -60,13 +60,19 @@ class AppointmentResource extends Resource
 
     public static function getNavigationBadge(): ?string
     {
-        if (! auth()->check()) {
+        if (! auth()->check() || ! static::canViewAny()) {
             return null;
         }
 
-        $pending = Appointment::where('status', Appointment::STATUS_PENDING)->count();
+        try {
+            $pending = static::getEloquentQuery()
+                ->where('status', Appointment::STATUS_PENDING)
+                ->count();
 
-        return $pending > 0 ? (string) $pending : null;
+            return $pending > 0 ? (string) $pending : null;
+        } catch (\Throwable) {
+            return null;
+        }
     }
 
     public static function getNavigationBadgeColor(): ?string

@@ -28,7 +28,7 @@ class AppointmentPolicy
 
     public function view(AuthUser $authUser, Appointment $appointment): bool
     {
-        return $authUser->can('View:Appointment') || $appointment->host_user_id === $authUser->id;
+        return $authUser->can('View:Appointment') || $this->isHost($authUser, $appointment);
     }
 
     public function create(AuthUser $authUser): bool
@@ -38,7 +38,7 @@ class AppointmentPolicy
 
     public function update(AuthUser $authUser, Appointment $appointment): bool
     {
-        return $authUser->can('Update:Appointment') || $appointment->host_user_id === $authUser->id;
+        return $authUser->can('Update:Appointment') || $this->isHost($authUser, $appointment);
     }
 
     public function delete(AuthUser $authUser, Appointment $appointment): bool
@@ -56,6 +56,11 @@ class AppointmentPolicy
         return $authUser->can('Restore:Appointment');
     }
 
+    public function restoreAny(AuthUser $authUser): bool
+    {
+        return $authUser->can('RestoreAny:Appointment');
+    }
+
     public function forceDelete(AuthUser $authUser, Appointment $appointment): bool
     {
         return $authUser->can('ForceDelete:Appointment');
@@ -64,5 +69,21 @@ class AppointmentPolicy
     public function forceDeleteAny(AuthUser $authUser): bool
     {
         return $authUser->can('ForceDeleteAny:Appointment');
+    }
+
+    public function replicate(AuthUser $authUser, Appointment $appointment): bool
+    {
+        return $authUser->can('Replicate:Appointment');
+    }
+
+    public function reorder(AuthUser $authUser): bool
+    {
+        return $authUser->can('Reorder:Appointment');
+    }
+
+    protected function isHost(AuthUser $authUser, Appointment $appointment): bool
+    {
+        return $appointment->host_user_id !== null
+            && (int) $appointment->host_user_id === (int) $authUser->getAuthIdentifier();
     }
 }

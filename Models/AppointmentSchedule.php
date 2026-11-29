@@ -48,4 +48,14 @@ class AppointmentSchedule extends Model
     {
         return $this->hasMany(AppointmentScheduleOverride::class, 'schedule_id')->orderBy('date');
     }
+
+    public function getEffectiveTimezone(): string
+    {
+        $tz = is_string($this->timezone) ? trim($this->timezone) : '';
+        if ($tz !== '' && in_array($tz, timezone_identifiers_list(), true)) {
+            return $tz;
+        }
+
+        return (string) config('app.timezone', 'UTC');
+    }
 }

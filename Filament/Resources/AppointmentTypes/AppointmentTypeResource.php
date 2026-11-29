@@ -24,7 +24,7 @@ class AppointmentTypeResource extends Resource
 
     protected static ?string $slug = 'appointment-types';
 
-    protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-tag';
+    protected static string|BackedEnum|null $navigationIcon = null;
 
     protected static ?int $navigationSort = 3;
 

@@ -56,6 +56,11 @@ class AppointmentTypePolicy
         return $authUser->can('Restore:AppointmentType');
     }
 
+    public function restoreAny(AuthUser $authUser): bool
+    {
+        return $authUser->can('RestoreAny:AppointmentType');
+    }
+
     public function forceDelete(AuthUser $authUser, AppointmentType $type): bool
     {
         return $authUser->can('ForceDelete:AppointmentType');
@@ -64,5 +69,15 @@ class AppointmentTypePolicy
     public function forceDeleteAny(AuthUser $authUser): bool
     {
         return $authUser->can('ForceDeleteAny:AppointmentType');
+    }
+
+    public function replicate(AuthUser $authUser, AppointmentType $type): bool
+    {
+        return $authUser->can('Replicate:AppointmentType');
+    }
+
+    public function reorder(AuthUser $authUser): bool
+    {
+        return $authUser->can('Reorder:AppointmentType');
     }
 }

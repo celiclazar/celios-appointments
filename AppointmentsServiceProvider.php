@@ -6,6 +6,7 @@ use Celios\Core\Services\ModuleRegistry;
 use Celios\Core\Support\Assets\CeliosAssets;
 use Filament\Navigation\NavigationGroup;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Route;
 use Illuminate\Support\ServiceProvider;
 use Modules\Appointments\Filament\Blocks\AppointmentBookingBlock;
 use Modules\Appointments\Filament\Pages\AppointmentCalendarPage;
@@ -27,7 +28,7 @@ class AppointmentsServiceProvider extends ServiceProvider
     {
         $this->mergeConfigFrom(__DIR__.'/Config/appointments.php', 'appointments');
 
-        $this->app->singleton(AvailabilityService::class, function ($app) {
+        $this->app->singleton(AvailabilityService::class, function () {
             return new AvailabilityService;
         });
 
@@ -67,6 +68,7 @@ class AppointmentsServiceProvider extends ServiceProvider
 
         if (file_exists(__DIR__.'/Resources/views')) {
             $this->loadViewsFrom(__DIR__.'/Resources/views', 'appointments');
+            $this->app['view']->addLocation(__DIR__.'/Resources/views');
         }
 
         if (file_exists(__DIR__.'/Routes/web.php')) {
@@ -74,7 +76,9 @@ class AppointmentsServiceProvider extends ServiceProvider
         }
 
         if (file_exists(__DIR__.'/Routes/api.php')) {
-            $this->loadRoutesFrom(__DIR__.'/Routes/api.php');
+            Route::prefix('api')
+                ->middleware('api')
+                ->group(__DIR__.'/Routes/api.php');
         }
 
         Gate::policy(Appointment::class, AppointmentPolicy::class);
@@ -109,7 +113,7 @@ class AppointmentsServiceProvider extends ServiceProvider
 
         ModuleRegistry::registerBlock(
             'appointments',
-            'appointment_booking',
+            'appointment_booking_block',
             fn () => AppointmentBookingBlock::make()
         );
 
@@ -117,7 +121,7 @@ class AppointmentsServiceProvider extends ServiceProvider
             'appointments',
             fn () => NavigationGroup::make(fn () => __('sidebar.group_appointments'))
                 ->icon('heroicon-o-calendar-days')
-                ->collapsible()
+                ->collapsed()
         );
 
         if (class_exists(FilamentFullCalendarPlugin::class)) {
