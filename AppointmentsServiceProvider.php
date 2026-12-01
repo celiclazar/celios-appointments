@@ -17,6 +17,7 @@ use Modules\Appointments\Models\Appointment;
 use Modules\Appointments\Models\AppointmentType;
 use Modules\Appointments\Policies\AppointmentPolicy;
 use Modules\Appointments\Policies\AppointmentTypePolicy;
+use Modules\Appointments\Rendering\AppointmentBookingBlockRenderer;
 use Modules\Appointments\Services\AvailabilityService;
 use Modules\Appointments\Services\BookingService;
 use Modules\Appointments\Services\CalendarSyncManager;
@@ -115,6 +116,11 @@ class AppointmentsServiceProvider extends ServiceProvider
             'appointments',
             'appointment_booking_block',
             fn () => AppointmentBookingBlock::make()
+        );
+
+        ModuleRegistry::registerBlockRenderer(
+            'appointment_booking_block',
+            AppointmentBookingBlockRenderer::class
         );
 
         ModuleRegistry::registerNavigationGroup(
