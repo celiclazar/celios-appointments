@@ -78,8 +78,8 @@ class AppointmentBookingBlockRenderer extends AbstractBlockRenderer
             'baseUrl' => url('/appointments'),
             'csrfToken' => csrf_token(),
             'today' => now()->toDateString(),
-            'defaultCustomerName' => $authUser?->name ?? '',
-            'defaultCustomerEmail' => $authUser?->email ?? '',
+            'defaultCustomerName' => $authUser ? (string) ($authUser->name ?? '') : '',
+            'defaultCustomerEmail' => $authUser ? (string) ($authUser->email ?? '') : '',
             'i18n' => [
                 'genericError' => __('appointments.booking_generic_error'),
                 'noSlots' => __('appointments.no_slots_available'),
